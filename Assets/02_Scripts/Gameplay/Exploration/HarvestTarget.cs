@@ -14,7 +14,8 @@ namespace HamPocha.Gameplay
         [SerializeField, Min(1)] private int _hitPoints = 1;
         [SerializeField] private bool _isMonster;
         [SerializeField] private string _monsterName;
-        [SerializeField, Min(1)] private int _yieldCount = 1;
+        [Tooltip("0은 기존 저장 ID를 보존하는 비활성 수급 대상입니다.")]
+        [SerializeField, Min(0)] private int _yieldCount = 1;
         [SerializeField, Min(0)] private int _tutorialYieldCount;
         [SerializeField] private bool _nightOnly;
         [SerializeField] private bool _hideDuringTutorial;

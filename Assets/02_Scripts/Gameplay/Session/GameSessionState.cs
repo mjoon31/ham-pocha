@@ -29,8 +29,8 @@ namespace HamPocha.Gameplay
 
         public const int OpeningHour = WorldClock.OpeningHour;
         public const int ClosingHour = 24;
-        public const int ExplorationEntryCost = 10;
-        public const int BusinessStartCost = 20;
+        public const int ExplorationEntryCost = 12;
+        public const int BusinessStartCost = 25;
 
         internal static string BusinessFatigueRequirement => $"영업을 시작하려면 피로 {BusinessStartCost}이 필요합니다.";
         private static string ExplorationFatigueRequirement => $"탐험을 시작하려면 피로 {ExplorationEntryCost}이 필요합니다.";
@@ -59,6 +59,8 @@ namespace HamPocha.Gameplay
         internal bool CanOpenAtCurrentTime => _worldClock.Hour >= OpeningHour &&
             _openedBusinessDay != _worldClock.BusinessDayNumber;
         internal bool HasOpenedBusinessToday => _openedBusinessDay == _worldClock.BusinessDayNumber;
+        internal bool ExplorationLeavesBusinessShort(SceneType region) =>
+            !HasOpenedBusinessToday && _fatigue.Value - ExplorationCost(region) < BusinessStartCost;
         internal string OpeningStatus
         {
             get

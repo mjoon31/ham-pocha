@@ -24,7 +24,7 @@
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/tree/main/Assets/02_Scripts">공개 코드 보기</a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/mjoon31/ham-pocha/blob/main/Docs/Issue_Records/README.md">작업 기록</a>
+  <a href="https://github.com/mjoon31/ham-pocha/blob/main/Docs/Issue_Records/README.md">사례별 작업 기록</a>
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/issues">개발 이슈</a>
 </p>
@@ -66,7 +66,7 @@
 ### AI 협업과 검수
 
 - **기획과 결정** - 게임 방향과 우선순위, 기능별 완료 기준은 직접 정했습니다. AI가 정리한 대안을 검토하고 적용할 방식과 범위를 선택했습니다.
-- **구현과 재수정** - AI에는 기존 Unity 코드와 에셋을 확인하고 구현, 수정, 검사하는 작업을 맡겼습니다. Android 실기기에서 플레이 흐름과 조작을 직접 확인하고, 발견한 문제를 재현 조건과 함께 전달했습니다. AI의 수정 뒤에는 다시 플레이하며 결과를 확인했습니다. 이슈와 테스트 기록에는 개발자 판단, 실제 변경, 검수 주체와 결과를 나누어 남겼습니다. [작업 과정](Docs/Issue_Records/README.md)
+- **구현과 재수정** - AI에는 기존 Unity 코드와 에셋을 확인하고 구현, 수정, 검사하는 작업을 맡겼습니다. Android 실기기에서 플레이 흐름과 조작을 직접 확인하고, 발견한 문제를 재현 조건과 함께 전달했습니다. AI의 수정 뒤에는 다시 플레이하며 결과를 확인했습니다. 이슈와 테스트 기록에는 개발자 판단, 실제 변경, 검수 주체와 결과를 나누어 남겼습니다. [작업 결정과 수정 기록](Docs/Issue_Records/README.md)
 - **반복 작업의 도구화** - 프리팹의 격자 등록과 배치, 저장 ID 부여, UI 용도별 공통 스타일 적용처럼 반복되는 작업을 AI와 함께 도구로 만들고 보완했습니다. 배치할 때는 점유 칸과 충돌을 확인하고, 저장 ID는 기존 값을 유지하며 누락된 대상에만 부여하도록 했습니다. UI는 변경할 항목을 확인한 뒤 선택해서 적용하도록 했습니다. [격자 일괄 등록 검증](Docs/Test/Logs/2026-11-21_grid-registration.md), [저장 ID 도구](Docs/Editor_Tools/SaveIdSetup.md)
 - **공개 범위와 변경 관리** - 공개할 파일을 정하고 원본과 같은 커밋 단위와 메시지로 반영하도록 자동화했습니다. [공개 동기화 과정](Docs/Issue_Records/Records/IR-20261106-003_public-sync.md)
 
@@ -77,8 +77,8 @@
 | [기술 기준선](Docs/Architecture/Technical_Baseline.md) | 개발 환경과 기술 선택 |
 | [씬 연결](Docs/Architecture/Scene_Flow.md) &#124; [첫 영업일 검증](Docs/Test/Logs/2026-11-23_first-day-flow.md) | 게임 흐름과 첫 영업일에서 확인한 범위 |
 | [격자 일괄 등록 검증](Docs/Test/Logs/2026-11-21_grid-registration.md) | 신규 프리팹 등록, 재실행과 한 번에 되돌리기 |
-| [작업 과정](Docs/Issue_Records/README.md) | 요청, 결정, 수정과 재검증 |
-| [테스트 기록](Docs/Test/Logs/README.md) | Unity와 Android에서 확인한 범위 |
+| [작업 결정과 수정 기록](Docs/Issue_Records/README.md) | 요청, 결정, 수정과 재검증 |
+| [Editor 검사 로그](Docs/Test/Logs/README.md) &#124; [Android 기기 검수](https://github.com/mjoon31/ham-pocha/issues/3) | 격리 검사와 실제 두 기기에서 확인한 실행, 익명 인증 |
 | [문서 목차](Docs/README.md) | 기획, 기술, 검증 자료의 진입점 |
 
 ### 출시 준비

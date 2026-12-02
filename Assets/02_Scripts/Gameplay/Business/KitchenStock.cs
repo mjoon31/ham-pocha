@@ -20,6 +20,7 @@ namespace HamPocha.Gameplay
         public float Remaining;
 
         public bool Started;
+
         public bool Ready { get { return Started && Remaining <= 0; } }
     }
 
@@ -116,8 +117,15 @@ namespace HamPocha.Gameplay
             _sales = sales;
         }
 
-        public RecipeData Recipe(int menu) { return _sales.Catalog.Recipes[menu]; }
-        public OutdoorRecipe Skewer(int menu) { return _sales.Catalog?.Outdoor?.GetRecipe(menu); }
+        public RecipeData Recipe(int menu)
+        {
+            return _sales.Catalog.Recipes[menu];
+        }
+
+        public OutdoorRecipe Skewer(int menu)
+        {
+            return _sales.Catalog?.Outdoor?.GetRecipe(menu);
+        }
 
         public bool IsSkewerUnlocked(int menu)
         {
@@ -127,7 +135,7 @@ namespace HamPocha.Gameplay
         public int FirstLegacyDisplay()
         {
             for (int i = 0; i < State.Display.Length; i++)
-                if (State.Display[i] > 0) 
+                if (State.Display[i] > 0)
                     return i;
 
             return -1;
@@ -135,11 +143,11 @@ namespace HamPocha.Gameplay
 
         public bool HasDisplayStock()
         {
-            if (FirstLegacyDisplay() >= 0) 
+            if (FirstLegacyDisplay() >= 0)
                 return true;
 
-            foreach (int count in State.SkewerDisplay) 
-                if (count > 0) 
+            foreach (int count in State.SkewerDisplay)
+                if (count > 0)
                     return true;
 
             return false;
@@ -149,10 +157,10 @@ namespace HamPocha.Gameplay
         {
             int count = 0;
 
-            foreach (int amount in State.Display) 
+            foreach (int amount in State.Display)
                 count += amount;
 
-            foreach (int amount in State.SkewerDisplay) 
+            foreach (int amount in State.SkewerDisplay)
                 count += amount;
 
             return count;
@@ -161,7 +169,7 @@ namespace HamPocha.Gameplay
         internal bool HasUnstoredIngredients()
         {
             for (int index = 0; index < Inventory.IngredientTypeCount; index++)
-                if (_inventory.GetCount((IngredientType)index) > 0) 
+                if (_inventory.GetCount((IngredientType)index) > 0)
                     return true;
 
             return false;
@@ -176,10 +184,10 @@ namespace HamPocha.Gameplay
 
         private bool HasDisplayedDish(int dish)
         {
-            if (dish < 0) 
+            if (dish < 0)
                 return false;
 
-            if (dish < OutdoorMenu.RecipeCount) 
+            if (dish < OutdoorMenu.RecipeCount)
                 return State.SkewerDisplay[dish] > 0;
 
             int legacy = dish - OutdoorMenu.RecipeCount;
@@ -190,6 +198,7 @@ namespace HamPocha.Gameplay
         private void RestoreDisplayOrder()
         {
             List<int> saved = State.DisplayOrder;
+
             State.DisplayOrder = new List<int>();
 
             if (saved != null)
@@ -212,14 +221,16 @@ namespace HamPocha.Gameplay
         public bool TryRemoveDisplayFood(out int skewer, out RecipeId legacy)
         {
             skewer = -1;
+
             int legacyMenu = FirstLegacyDisplay();
+
             legacy = legacyMenu < 0 ? default : (RecipeId)legacyMenu;
 
             if (legacyMenu >= 0)
             {
                 State.Display[legacyMenu]--;
 
-                if (State.Display[legacyMenu] == 0) 
+                if (State.Display[legacyMenu] == 0)
                     State.DisplayOrder.Remove(OutdoorMenu.RecipeCount + legacyMenu);
 
                 DisplayVersion++;
@@ -229,12 +240,12 @@ namespace HamPocha.Gameplay
 
             for (int i = 0; i < State.SkewerDisplay.Length; i++)
             {
-                if (State.SkewerDisplay[i] <= 0 || Skewer(i) == null) 
+                if (State.SkewerDisplay[i] <= 0 || Skewer(i) == null)
                     continue;
 
                 State.SkewerDisplay[i]--;
 
-                if (State.SkewerDisplay[i] == 0) 
+                if (State.SkewerDisplay[i] == 0)
                     State.DisplayOrder.Remove(i);
 
                 DisplayVersion++;
@@ -242,11 +253,13 @@ namespace HamPocha.Gameplay
 
                 return true;
             }
+
             return false;
         }
-        public bool IsUnlocked(int menu) 
-        { 
-            return menu >= 0 && menu < 7 && _sales.Progress.Foods[menu]; 
+
+        public bool IsUnlocked(int menu)
+        {
+            return menu >= 0 && menu < 7 && _sales.Progress.Foods[menu];
         }
 
         public KitchenSaveData Capture()
@@ -264,7 +277,7 @@ namespace HamPocha.Gameplay
             DisplayVersion++;
 
             // 구버전 화로·진열 배열은 실내 음식 번호로 그대로 소진한다.
-            if (State.SkewerDisplay == null) 
+            if (State.SkewerDisplay == null)
                 State.SkewerDisplay = new int[OutdoorMenu.RecipeCount];
 
             RestoreDisplayOrder();
@@ -278,7 +291,7 @@ namespace HamPocha.Gameplay
             RestoreIngredients(State.Inside);
             RestoreIngredients(State.Outside);
 
-            foreach (KitchenCook cook in State.Inside) 
+            foreach (KitchenCook cook in State.Inside)
                 RestoreIngredientOrder(cook);
         }
 
@@ -291,7 +304,7 @@ namespace HamPocha.Gameplay
             {
                 foreach (int ingredient in cook.IngredientOrder)
                 {
-                    if (ingredient < 0 || ingredient >= remaining.Length || remaining[ingredient] <= 0) 
+                    if (ingredient < 0 || ingredient >= remaining.Length || remaining[ingredient] <= 0)
                         continue;
 
                     order.Add(ingredient);
@@ -313,8 +326,9 @@ namespace HamPocha.Gameplay
                     }
                 }
             }
+
             for (int ingredient = 0; ingredient < remaining.Length; ingredient++)
-                for (int count = 0; count < remaining[ingredient]; count++) 
+                for (int count = 0; count < remaining[ingredient]; count++)
                     order.Add(ingredient);
 
             cook.IngredientOrder = order;
@@ -322,16 +336,16 @@ namespace HamPocha.Gameplay
 
         internal bool CanRecoverIngredient(int slot)
         {
-            if (slot < 0 || slot >= State.Inside.Length || State.Hand != -1) 
+            if (slot < 0 || slot >= State.Inside.Length || State.Hand != -1)
                 return false;
 
             KitchenCook cook = State.Inside[slot];
 
-            if (cook.Started) 
+            if (cook.Started)
                 return false;
 
-            foreach (int count in cook.Ingredients) 
-                if (count > 0) 
+            foreach (int count in cook.Ingredients)
+                if (count > 0)
                     return true;
 
             return false;
@@ -339,10 +353,11 @@ namespace HamPocha.Gameplay
 
         internal bool TryRecoverIngredient(int slot)
         {
-            if (!CanRecoverIngredient(slot)) 
+            if (!CanRecoverIngredient(slot))
                 return false;
 
             KitchenCook cook = State.Inside[slot];
+
             RestoreIngredientOrder(cook);
 
             int last = cook.IngredientOrder.Count - 1;
@@ -361,23 +376,23 @@ namespace HamPocha.Gameplay
         {
             reason = "취소할 조리 대기가 없어요";
 
-            if (slot < 0 || slot >= State.SkewerCooks.Length || State.Hand != -1) 
+            if (slot < 0 || slot >= State.SkewerCooks.Length || State.Hand != -1)
                 return false;
 
             OutdoorCook cook = State.SkewerCooks[slot];
 
-            if (!cook.Started || cook.Queued <= 0) 
+            if (!cook.Started || cook.Queued <= 0)
                 return false;
 
             OutdoorRecipe recipe = Skewer(cook.Selection - 1);
 
-            if (recipe == null) 
+            if (recipe == null)
                 return false;
 
             // 반환 전체를 먼저 확인해 공간 부족 시 재고와 대기열을 모두 유지한다.
             foreach (RecipeIngredient item in recipe.Ingredients)
             {
-                if (_inventory.GetStorageCount(item.Ingredient) <= Inventory.FridgeLimit - item.Count) 
+                if (_inventory.GetStorageCount(item.Ingredient) <= Inventory.FridgeLimit - item.Count)
                     continue;
 
                 reason = "냉장고에 재료를 반환할 공간이 부족해요";
@@ -386,7 +401,7 @@ namespace HamPocha.Gameplay
                 return false;
             }
 
-            if (!_inventory.TryRefundFridgeRecipe(recipe.Ingredients, 1)) 
+            if (!_inventory.TryRefundFridgeRecipe(recipe.Ingredients, 1))
                 return false;
 
             cook.Queued--;
@@ -401,19 +416,19 @@ namespace HamPocha.Gameplay
         {
             foreach (KitchenCook cook in cooks)
             {
-                if (cook.Ingredients.Length == Inventory.IngredientCount) 
+                if (cook.Ingredients.Length == Inventory.IngredientCount)
                     continue;
 
                 Array.Resize(ref cook.Ingredients, Inventory.IngredientCount);
 
-                if (cook.Started || cook.Menu < 0) 
+                if (cook.Started || cook.Menu < 0)
                     continue;
 
                 for (int i = 0; i < cook.Ingredients.Length; i++)
                 {
                     int extra = cook.Ingredients[i] - Need(cook.Menu, i);
 
-                    if (extra <= 0 || !_inventory.TryReturnKitchenIngredient((IngredientType)i, extra)) 
+                    if (extra <= 0 || !_inventory.TryReturnKitchenIngredient((IngredientType)i, extra))
                         continue;
 
                     cook.Ingredients[i] -= extra;
@@ -425,54 +440,55 @@ namespace HamPocha.Gameplay
 
         public static bool IsValid(KitchenSaveData data, bool requireSkewers = false)
         {
-            if (data == null) 
+            if (data == null)
                 return true;
 
-            if (data.Hand < -1 
-                || data.Hand >= Inventory.IndoorItemKeyCount 
-                || data.Food == null 
-                || data.Food.Length != 5 
-                || data.Display == null 
-                || data.Display.Length != 7 
-                || data.Orders == null 
-                || data.Orders.Length != 3 
-                || data.LastFridgeIngredient < 0 
-                || data.LastFridgeIngredient > Inventory.IngredientCount 
-                || data.LastFoodItem < 0 
-                || data.LastFoodItem > Inventory.IndoorItemKeyCount 
-                || data.Sequence < 0 
-                || data.NextIndoorResident < 0 
-                || data.NextIndoorResident >= (int)CustomerKind.Child 
-                || !IsSeconds(data.NextVisit)) 
+            if (data.Hand < -1
+                || data.Hand >= Inventory.IndoorItemKeyCount
+                || data.Food == null
+                || data.Food.Length != 5
+                || data.Display == null
+                || data.Display.Length != 7
+                || data.Orders == null
+                || data.Orders.Length != 3
+                || data.LastFridgeIngredient < 0
+                || data.LastFridgeIngredient > Inventory.IngredientCount
+                || data.LastFoodItem < 0
+                || data.LastFoodItem > Inventory.IndoorItemKeyCount
+                || data.Sequence < 0
+                || data.NextIndoorResident < 0
+                || data.NextIndoorResident >= (int)CustomerKind.Child
+                || !IsSeconds(data.NextVisit))
                 return false;
 
-            foreach (int item in data.Food) 
-                if (item < -1 || item >= Inventory.IndoorItemKeyCount) 
+            foreach (int item in data.Food)
+                if (item < -1 || item >= Inventory.IndoorItemKeyCount)
                     return false;
 
-            foreach (int count in data.Display) 
-                if (count < 0 || count > 100) 
+            foreach (int count in data.Display)
+                if (count < 0 || count > 100)
                     return false;
 
             foreach (KitchenOrder order in data.Orders)
-                if (order == null 
-                    || order.Phase < 0 
-                    || order.Phase > 4 
-                    || order.Menu < 0 
-                    || order.Menu >= 7 
-                    || !IsSeconds(order.Remaining) 
-                    || (order.ReplacementPending && order.Phase != 0) 
-                    || order.Sequence < 0 
-                    || order.Gold < 0 
-                    || order.Xp < 0 
-                    || (order.WarnedPhase != 0 && order.WarnedPhase != 2 && order.WarnedPhase != 3) 
-                    || order.ResidentTicket < 0 
-                    || order.ResidentTicket > (int)CustomerKind.Child) 
+                if (order == null
+                    || order.Phase < 0
+                    || order.Phase > 4
+                    || order.Menu < 0
+                    || order.Menu >= 7
+                    || !IsSeconds(order.Remaining)
+                    || (order.ReplacementPending && order.Phase != 0)
+                    || order.Sequence < 0
+                    || order.Gold < 0
+                    || order.Xp < 0
+                    || (order.WarnedPhase != 0 && order.WarnedPhase != 2 && order.WarnedPhase != 3)
+                    || order.ResidentTicket < 0
+                    || order.ResidentTicket > (int)CustomerKind.Child)
                     return false;
 
             Vector3 pos = data.InteriorPosition;
 
-            if (data.HasInteriorPosition && (!(Mathf.Abs(pos.x) < 1000) || !(Mathf.Abs(pos.y) < 1000) || !(Mathf.Abs(pos.z) < 1000))) 
+            if (data.HasInteriorPosition
+                && (!(Mathf.Abs(pos.x) < 1000) || !(Mathf.Abs(pos.y) < 1000) || !(Mathf.Abs(pos.z) < 1000)))
                 return false;
 
             return IsCookArray(data.Inside) && IsCookArray(data.Outside) && IsSkewerSaveValid(data, requireSkewers);
@@ -480,72 +496,74 @@ namespace HamPocha.Gameplay
 
         private static bool IsSkewerSaveValid(KitchenSaveData data, bool required)
         {
-            if (data.SkewerCooks == null && data.SkewerDisplay == null) 
+            if (data.SkewerCooks == null && data.SkewerDisplay == null)
                 return !required;
 
-            if (data.SkewerDisplay == null 
-                || data.SkewerDisplay.Length != OutdoorMenu.RecipeCount 
-                || data.SkewerCooks == null 
-                || data.SkewerCooks.Length != 3) 
+            if (data.SkewerDisplay == null
+                || data.SkewerDisplay.Length != OutdoorMenu.RecipeCount
+                || data.SkewerCooks == null
+                || data.SkewerCooks.Length != 3)
                 return false;
 
             foreach (int count in data.SkewerDisplay)
-                if (count < 0 || count > OutdoorDisplayLimit) 
+                if (count < 0 || count > OutdoorDisplayLimit)
                     return false;
 
             foreach (OutdoorCook cook in data.SkewerCooks)
             {
-                if (cook == null 
-                    || cook.Selection < 0 
-                    || cook.Selection > OutdoorMenu.RecipeCount 
-                    || !IsSeconds(cook.Remaining) 
-                    || (cook.Started && (cook.Selection == 0 || cook.NeedsSelection)) 
-                    || cook.Queued < 0 
-                    || cook.Queued >= OutdoorCookLimit 
-                    || (!cook.Started && (cook.Remaining != 0 || cook.Queued != 0))) 
+                if (cook == null
+                    || cook.Selection < 0
+                    || cook.Selection > OutdoorMenu.RecipeCount
+                    || !IsSeconds(cook.Remaining)
+                    || (cook.Started && (cook.Selection == 0 || cook.NeedsSelection))
+                    || cook.Queued < 0
+                    || cook.Queued >= OutdoorCookLimit
+                    || (!cook.Started && (cook.Remaining != 0 || cook.Queued != 0)))
                     return false;
             }
+
             return true;
         }
 
         private static bool IsCookArray(KitchenCook[] cooks)
         {
-            if (cooks == null || cooks.Length != 3) 
+            if (cooks == null || cooks.Length != 3)
                 return false;
 
             foreach (KitchenCook cook in cooks)
             {
-                if (cook == null 
-                    || cook.Menu < -1 
-                    || cook.Menu >= 7 
-                    || cook.LastRecipe < 0 
-                    || cook.LastRecipe > 7 
-                    || !IsSeconds(cook.Remaining) 
-                    || cook.Ingredients == null 
-                    || (cook.Ingredients.Length != 5 && cook.Ingredients.Length != Inventory.IngredientCount) 
-                    || (cook.Menu < 0 && (cook.Started || cook.Remaining > 0))) 
+                if (cook == null
+                    || cook.Menu < -1
+                    || cook.Menu >= 7
+                    || cook.LastRecipe < 0
+                    || cook.LastRecipe > 7
+                    || !IsSeconds(cook.Remaining)
+                    || cook.Ingredients == null
+                    || (cook.Ingredients.Length != 5 && cook.Ingredients.Length != Inventory.IngredientCount)
+                    || (cook.Menu < 0 && (cook.Started || cook.Remaining > 0)))
                     return false;
 
-                foreach (int count in cook.Ingredients) 
-                    if (count < 0 || count > 100) 
+                foreach (int count in cook.Ingredients)
+                    if (count < 0 || count > 100)
                         return false;
 
                 if (cook.IngredientOrder != null)
                 {
-                    if (cook.IngredientOrder.Count > Inventory.IngredientCount * 100) 
+                    if (cook.IngredientOrder.Count > Inventory.IngredientCount * 100)
                         return false;
 
                     foreach (int ingredient in cook.IngredientOrder)
-                        if (ingredient < 0 || ingredient >= Inventory.IngredientCount) 
+                        if (ingredient < 0 || ingredient >= Inventory.IngredientCount)
                             return false;
                 }
             }
+
             return true;
         }
 
-        private static bool IsSeconds(float seconds) 
-        { 
-            return seconds >= 0 && seconds <= 3600; 
+        private static bool IsSeconds(float seconds)
+        {
+            return seconds >= 0 && seconds <= 3600;
         }
 
         public int DepositBag()
@@ -556,13 +574,15 @@ namespace HamPocha.Gameplay
             {
                 for (int i = 0; i < Inventory.IngredientCount; i++)
                 {
-                    if (_inventory.GetStorageCount((IngredientType)i) == 0) 
+                    if (_inventory.GetStorageCount((IngredientType)i) == 0)
                         continue;
 
                     State.LastFridgeIngredient = i + 1;
+
                     break;
                 }
             }
+
             return moved;
         }
 
@@ -571,25 +591,23 @@ namespace HamPocha.Gameplay
             get
             {
                 TutorialSaveData tutorial = _sales.Progress.Tutorial;
+
                 return tutorial != null && tutorial.Enabled && tutorial.Step < 21 && !tutorial.TakeawayServed;
             }
         }
 
-        internal bool CanDiscardHand => !ProtectsTutorialCarrot 
-            || !(State.Hand == Inventory.IngredientKey(IngredientType.Carrot) 
-            && IndoorIngredientCount(0) <= 1 
-            || State.Hand == (int)RecipeId.CarrotSoup + 5 
-            && FoodAvailable((int)RecipeId.CarrotSoup) <= 1 
-            && IndoorIngredientCount(0) == 0);
+        internal bool CanDiscardHand => !ProtectsTutorialCarrot
+            || !(State.Hand == Inventory.IngredientKey(IngredientType.Carrot) && IndoorIngredientCount(0) <= 1 || State.Hand == (int)RecipeId.CarrotSoup + 5 && FoodAvailable((int)RecipeId.CarrotSoup) <= 1 && IndoorIngredientCount(0) == 0);
 
         internal bool TryDiscardHand()
         {
-            if (State.Hand < 0) 
+            if (State.Hand < 0)
                 return false;
 
             if (!CanDiscardHand)
             {
                 Debug.Log("[Gameplay] event=kitchen_discard result=rejected reason=tutorial_last_carrot_or_soup");
+
                 return false;
             }
 
@@ -601,7 +619,7 @@ namespace HamPocha.Gameplay
         internal int TutorialSoupCookSlot()
         {
             for (int i = 0; i < State.Inside.Length; i++)
-                if (State.Inside[i].Menu == (int)RecipeId.CarrotSoup && State.Inside[i].Started) 
+                if (State.Inside[i].Menu == (int)RecipeId.CarrotSoup && State.Inside[i].Started)
                     return i;
 
             return 0;
@@ -611,7 +629,7 @@ namespace HamPocha.Gameplay
         {
             int soup = System.Array.IndexOf(State.Food, (int)RecipeId.CarrotSoup);
 
-            if (soup >= 0) 
+            if (soup >= 0)
                 return soup;
 
             if (_inventory.GetStorageCount(IngredientType.Carrot) == 0)
@@ -622,10 +640,10 @@ namespace HamPocha.Gameplay
 
         public bool TakeIngredient(int key)
         {
-            if (State.Hand != -1 
-                || key >= Inventory.IndoorItemKeyCount 
-                || !Inventory.IsIngredientKey(key) 
-                || !_inventory.TryTakeFridge(Inventory.KeyIngredient(key))) 
+            if (State.Hand != -1
+                || key >= Inventory.IndoorItemKeyCount
+                || !Inventory.IsIngredientKey(key)
+                || !_inventory.TryTakeFridge(Inventory.KeyIngredient(key)))
                 return false;
 
             State.Hand = key;
@@ -638,7 +656,8 @@ namespace HamPocha.Gameplay
 
         public bool PutIngredient()
         {
-            if (!Inventory.IsIngredientKey(State.Hand) || !_inventory.TryPutFridge(Inventory.KeyIngredient(State.Hand))) 
+            if (!Inventory.IsIngredientKey(State.Hand)
+                || !_inventory.TryPutFridge(Inventory.KeyIngredient(State.Hand)))
                 return false;
 
             State.LastFridgeIngredient = (int)Inventory.KeyIngredient(State.Hand) + 1;
@@ -653,7 +672,7 @@ namespace HamPocha.Gameplay
         {
             int saved = State.Food[slot];
 
-            if (saved < 0) 
+            if (saved < 0)
                 return -1;
 
             return saved < 7 ? saved + 5 : Inventory.IngredientKey((IngredientType)(saved - 7));
@@ -662,6 +681,7 @@ namespace HamPocha.Gameplay
         internal int LatestStoredItem()
         {
             List<int> order = State.FoodStorageOrder;
+
             return order.Count > 0 ? StoredItem(order[order.Count - 1]) : -1;
         }
 
@@ -670,7 +690,8 @@ namespace HamPocha.Gameplay
             int occupied = 0;
 
             for (int i = 0; i < State.Food.Length; i++)
-                if (State.Food[i] >= 0) occupied |= 1 << i;
+                if (State.Food[i] >= 0)
+                    occupied |= 1 << i;
 
             List<int> order = State.FoodStorageOrder;
 
@@ -683,25 +704,28 @@ namespace HamPocha.Gameplay
                     if (slot < 0 || slot >= State.Food.Length || (seen & (1 << slot)) != 0)
                     {
                         seen = -1;
+
                         break;
                     }
+
                     seen |= 1 << slot;
                 }
 
-                if (seen == occupied) 
-                        return;
+                if (seen == occupied)
+                    return;
             }
 
             // 보관 순서가 없던 저장은 기존 칸 순서로 초기화한다.
             State.FoodStorageOrder = new List<int>();
 
             for (int i = 0; i < State.Food.Length; i++)
-                if (State.Food[i] >= 0) State.FoodStorageOrder.Add(i);
+                if (State.Food[i] >= 0)
+                    State.FoodStorageOrder.Add(i);
         }
 
         public bool StoreCarriedItem()
         {
-            if (State.Hand < 0 || !TryStoreItem(State.Hand)) 
+            if (State.Hand < 0 || !TryStoreItem(State.Hand))
                 return false;
 
             State.Hand = -1;
@@ -714,7 +738,7 @@ namespace HamPocha.Gameplay
         {
             for (int i = 0; i < State.Food.Length; i++)
             {
-                if (State.Food[i] >= 0) 
+                if (State.Food[i] >= 0)
                     continue;
 
                 State.Food[i] = Inventory.IsIngredientKey(key) ? (int)Inventory.KeyIngredient(key) + 7 : key - 5;
@@ -723,6 +747,7 @@ namespace HamPocha.Gameplay
 
                 return true;
             }
+
             return false;
         }
 
@@ -733,9 +758,9 @@ namespace HamPocha.Gameplay
 
             if (Inventory.IsFoodKey(State.Hand))
             {
-                if (TryStoreItem(State.Hand)) 
+                if (TryStoreItem(State.Hand))
                     stored++;
-                else 
+                else
                     discarded++;
 
                 State.Hand = -1;
@@ -745,12 +770,12 @@ namespace HamPocha.Gameplay
             {
                 KitchenCook cook = State.Inside[i];
 
-                if (CanChangeMenu(i)) 
+                if (CanChangeMenu(i))
                     continue;
 
-                if (cook.Ready && TryStoreItem(cook.Menu + 5)) 
+                if (cook.Ready && TryStoreItem(cook.Menu + 5))
                     stored++;
-                else 
+                else
                     discarded++;
 
                 State.Inside[i] = new KitchenCook { Menu = cook.Menu, LastRecipe = cook.LastRecipe };
@@ -759,7 +784,7 @@ namespace HamPocha.Gameplay
 
         public bool TakeStoredItem(int slot)
         {
-            if (State.Hand != -1 || slot < 0 || slot >= State.Food.Length || State.Food[slot] < 0) 
+            if (State.Hand != -1 || slot < 0 || slot >= State.Food.Length || State.Food[slot] < 0)
                 return false;
 
             State.Hand = StoredItem(slot);
@@ -774,10 +799,10 @@ namespace HamPocha.Gameplay
 
         public bool SelectMenu(int slot, int menu)
         {
-            if (_sales.IsClosing && !HasAcceptedOrder(menu)) 
+            if (_sales.IsClosing && !HasAcceptedOrder(menu))
                 return false;
 
-            if (!IsUnlocked(menu) || slot < 0 || slot >= State.Inside.Length || !CanChangeMenu(slot)) 
+            if (!IsUnlocked(menu) || slot < 0 || slot >= State.Inside.Length || !CanChangeMenu(slot))
                 return false;
 
             KitchenCook cook = State.Inside[slot];
@@ -791,6 +816,7 @@ namespace HamPocha.Gameplay
         internal int OutdoorCookCount(int slot)
         {
             OutdoorCook cook = State.SkewerCooks[slot];
+
             return cook.Started ? 1 + cook.Queued : 0;
         }
 
@@ -807,25 +833,31 @@ namespace HamPocha.Gameplay
             if (State.Outside[slot].Started || (cook.Started && cook.Selection != menu + 1))
             {
                 message = "화로가 이미 조리 중이에요";
+
                 return false;
             }
 
             if (OutdoorCookCount(slot) >= OutdoorCookLimit)
             {
                 message = $"화로마다 최대 {OutdoorCookLimit}개까지 조리할 수 있어요";
+
                 return false;
             }
 
             if (!IsSkewerUnlocked(menu))
             {
                 message = Growth.SkewerRequirement(_sales.Catalog, _sales.Progress, menu);
-                if (message.Length == 0) message = "성장 메뉴에서 꼬치를 해금하세요";
+
+                if (message.Length == 0)
+                    message = "성장 메뉴에서 꼬치를 해금하세요";
+
                 return false;
             }
 
             if (State.SkewerDisplay[menu] >= OutdoorDisplayLimit)
             {
                 message = "진열대가 가득 찼어요";
+
                 return false;
             }
 
@@ -835,6 +867,7 @@ namespace HamPocha.Gameplay
             {
                 missingIngredients = true;
                 message = "재료가 부족합니다.";
+
                 return false;
             }
 
@@ -842,6 +875,7 @@ namespace HamPocha.Gameplay
             {
                 cook.Queued++;
                 message = $"꼬치를 예약했어요. ({OutdoorCookCount(slot)}/{OutdoorCookLimit})";
+
                 return true;
             }
 
@@ -869,7 +903,7 @@ namespace HamPocha.Gameplay
             {
                 OutdoorCook cook = State.SkewerCooks[slot];
 
-                if (!cook.Started) 
+                if (!cook.Started)
                     continue;
 
                 int menu = cook.Selection - 1;
@@ -880,6 +914,7 @@ namespace HamPocha.Gameplay
                 if (recipe == null || !_inventory.TryRefundFridgeRecipe(recipe.Ingredients, count))
                 {
                     Debug.LogError($"[Gameplay] event=outdoor_cooking result=refund_failed slot={slot + 1} menu={menu} count={count}");
+
                     continue;
                 }
 
@@ -900,16 +935,17 @@ namespace HamPocha.Gameplay
             {
                 OutdoorCook current = State.SkewerCooks[slot];
 
-                if (_outdoorCompletion[slot] > 0f) 
+                if (_outdoorCompletion[slot] > 0f)
                     return 1f;
 
                 OutdoorRecipe skewer = current.Started ? Skewer(current.Selection - 1) : null;
 
                 return skewer == null ? 0f : 1f - Mathf.Clamp01(current.Remaining / skewer.CookingSeconds);
             }
+
             KitchenCook cook = outdoors ? State.Outside[slot] : State.Inside[slot];
 
-            if (!cook.Started) 
+            if (!cook.Started)
                 return 0f;
 
             float duration = Recipe(cook.Menu).GetCookingSeconds(outdoors);
@@ -919,16 +955,17 @@ namespace HamPocha.Gameplay
 
         public bool Insert(int slot)
         {
-            if (!CanInsert(slot)) 
+            if (!CanInsert(slot))
                 return false;
 
             KitchenCook cook = State.Inside[slot];
 
             int ingredient = (int)Inventory.KeyIngredient(State.Hand);
+
             cook.Menu = SelectedIndoorMenu(cook);
             cook.Ingredients[ingredient]++;
 
-            if (cook.IngredientOrder == null) 
+            if (cook.IngredientOrder == null)
                 cook.IngredientOrder = new List<int>();
 
             cook.IngredientOrder.Add(ingredient);
@@ -936,7 +973,7 @@ namespace HamPocha.Gameplay
 
             foreach (RecipeIngredient item in Recipe(cook.Menu).Ingredients)
             {
-                if (cook.Ingredients[(int)item.Ingredient] >= item.Count) 
+                if (cook.Ingredients[(int)item.Ingredient] >= item.Count)
                     continue;
 
                 Sfx.Play(SfxCue.Cook);
@@ -953,22 +990,26 @@ namespace HamPocha.Gameplay
         {
             KitchenCook cook = State.Inside[slot];
 
-            if (cook.Started || !Inventory.IsIngredientKey(State.Hand)) 
+            if (cook.Started || !Inventory.IsIngredientKey(State.Hand))
                 return false;
 
             int menu = SelectedIndoorMenu(cook);
             int ingredient = (int)Inventory.KeyIngredient(State.Hand);
 
-            if (ProtectsTutorialCarrot && ingredient 
-                == (int)IngredientType.Carrot && menu != (int)RecipeId.CarrotSoup && IndoorIngredientCount(ingredient) <= 1) 
+            if (ProtectsTutorialCarrot
+                && ingredient == (int)IngredientType.Carrot
+                && menu != (int)RecipeId.CarrotSoup
+                && IndoorIngredientCount(ingredient) <= 1)
                 return false;
 
-            return menu >= 0 && (!_sales.IsClosing || HasAcceptedOrder(menu)) && cook.Ingredients[ingredient] < Need(menu, ingredient);
+            return menu >= 0
+                && (!_sales.IsClosing || HasAcceptedOrder(menu))
+                && cook.Ingredients[ingredient] < Need(menu, ingredient);
         }
 
         private int SelectedIndoorMenu(KitchenCook cook)
         {
-            if (cook.Menu >= 0) 
+            if (cook.Menu >= 0)
                 return cook.Menu;
 
             // 이전 저장은 완성 음식을 꺼내면 선택을 LastRecipe에만 남겼다.
@@ -981,11 +1022,11 @@ namespace HamPocha.Gameplay
         {
             KitchenCook cook = State.Inside[slot];
 
-            if (cook.Started) 
+            if (cook.Started)
                 return false;
 
-            foreach (int count in cook.Ingredients) 
-                if (count > 0) 
+            foreach (int count in cook.Ingredients)
+                if (count > 0)
                     return false;
 
             return true;
@@ -995,7 +1036,7 @@ namespace HamPocha.Gameplay
         {
             KitchenCook cook = State.Inside[slot];
 
-            if (State.Hand != -1 || !cook.Ready) 
+            if (State.Hand != -1 || !cook.Ready)
                 return false;
 
             State.Hand = cook.Menu + 5;
@@ -1009,7 +1050,7 @@ namespace HamPocha.Gameplay
         private bool HasAcceptedOrder(int menu)
         {
             foreach (KitchenOrder order in State.Orders)
-                if (order.Phase == 3 && order.Remaining > 0f && order.Menu == menu) 
+                if (order.Phase == 3 && order.Remaining > 0f && order.Menu == menu)
                     return true;
 
             return false;
@@ -1020,12 +1061,13 @@ namespace HamPocha.Gameplay
             for (int i = 0; i < 3; i++)
             {
                 _outdoorCompletion[i] = Mathf.Max(0f, _outdoorCompletion[i] - seconds);
+
                 KitchenCook indoor = State.Inside[i];
 
-                if (!_sales.IsClosing || HasAcceptedOrder(indoor.Menu)) 
+                if (!_sales.IsClosing || HasAcceptedOrder(indoor.Menu))
                     Advance(indoor, seconds, SfxCue.IndoorCookReady);
 
-                if (!outdoorOpen) 
+                if (!outdoorOpen)
                     continue;
 
                 KitchenCook legacy = State.Outside[i];
@@ -1033,6 +1075,7 @@ namespace HamPocha.Gameplay
                 if (legacy.Started)
                 {
                     Advance(legacy, seconds, SfxCue.CookReady);
+
                     if (legacy.Ready && State.Display[legacy.Menu] < OutdoorDisplayLimit)
                     {
                         State.Display[legacy.Menu]++;
@@ -1045,10 +1088,11 @@ namespace HamPocha.Gameplay
 
                         Debug.Log($"[Gameplay] event=outdoor_display result=legacy_stocked menu={legacy.Menu}");
                     }
+
                     continue;
                 }
 
-                if (i < Growth.OutdoorCookers(_sales.Progress)) 
+                if (i < Growth.OutdoorCookers(_sales.Progress))
                     UpdateSkewer(i, seconds);
             }
         }
@@ -1058,12 +1102,13 @@ namespace HamPocha.Gameplay
             OutdoorCook cook = State.SkewerCooks[slot];
             int menu = cook.Selection - 1;
 
-            if (!cook.Started || !IsSkewerUnlocked(menu)) 
+            if (!cook.Started || !IsSkewerUnlocked(menu))
                 return;
 
             if (State.SkewerDisplay[menu] >= OutdoorDisplayLimit)
             {
                 LogOutdoorWait(slot, menu, 1, "display_full");
+
                 return;
             }
 
@@ -1075,7 +1120,7 @@ namespace HamPocha.Gameplay
 
             cook.Remaining = Mathf.Max(0f, cook.Remaining - seconds);
 
-            if (cook.Remaining > 0f) 
+            if (cook.Remaining > 0f)
                 return;
 
             State.SkewerDisplay[menu]++;
@@ -1091,6 +1136,7 @@ namespace HamPocha.Gameplay
                 cook.Queued--;
                 StartSkewer(slot, cook, Skewer(menu));
                 Debug.Log($"[Gameplay] event=outdoor_cooking result=started_from_queue slot={slot + 1} menu={menu} count={OutdoorCookCount(slot)}");
+
                 return;
             }
 
@@ -1101,7 +1147,7 @@ namespace HamPocha.Gameplay
 
         private void LogOutdoorWait(int slot, int menu, int state, string reason)
         {
-            if (_outdoorWait[slot] == state) 
+            if (_outdoorWait[slot] == state)
                 return;
 
             _outdoorWait[slot] = state;
@@ -1111,7 +1157,7 @@ namespace HamPocha.Gameplay
         public bool HasOrderStock()
         {
             for (int menu = 0; menu < 7; menu++)
-                if (IsUnlocked(menu) && (FoodAvailable(menu) > 0 || HasIndoorIngredients(menu))) 
+                if (IsUnlocked(menu) && (FoodAvailable(menu) > 0 || HasIndoorIngredients(menu)))
                     return true;
 
             return false;
@@ -1120,7 +1166,7 @@ namespace HamPocha.Gameplay
         private bool HasIndoorIngredients(int menu)
         {
             foreach (RecipeIngredient item in Recipe(menu).Ingredients)
-                if (IndoorIngredientCount((int)item.Ingredient) < item.Count) 
+                if (IndoorIngredientCount((int)item.Ingredient) < item.Count)
                     return false;
 
             return true;
@@ -1130,11 +1176,11 @@ namespace HamPocha.Gameplay
         {
             int count = _inventory.GetStorageCount((IngredientType)ingredient);
 
-            if (State.Hand == Inventory.IngredientKey((IngredientType)ingredient)) 
+            if (State.Hand == Inventory.IngredientKey((IngredientType)ingredient))
                 count++;
 
             for (int i = 0; i < State.Food.Length; i++)
-                if (State.Food[i] == ingredient + 7) 
+                if (State.Food[i] == ingredient + 7)
                     count++;
 
             return count;
@@ -1142,36 +1188,36 @@ namespace HamPocha.Gameplay
 
         public bool CanOffer(int menu)
         {
-            if (!IsUnlocked(menu)) 
+            if (!IsUnlocked(menu))
                 return false;
 
             int[] stock = new int[Inventory.IngredientCount];
             int[] dishes = new int[7];
 
-            for (int i = 0; i < stock.Length; i++) 
+            for (int i = 0; i < stock.Length; i++)
                 stock[i] = IndoorIngredientCount(i);
 
-            for (int i = 0; i < dishes.Length; i++) 
+            for (int i = 0; i < dishes.Length; i++)
                 dishes[i] = FoodAvailable(i);
 
             foreach (KitchenOrder order in State.Orders)
             {
-                if (order.Phase < 1 || order.Phase > 3) 
+                if (order.Phase < 1 || order.Phase > 3)
                     continue;
 
-                if (dishes[order.Menu] > 0) 
+                if (dishes[order.Menu] > 0)
                     dishes[order.Menu]--;
 
-                else 
-                    foreach (RecipeIngredient item in Recipe(order.Menu).Ingredients) 
+                else
+                    foreach (RecipeIngredient item in Recipe(order.Menu).Ingredients)
                         stock[(int)item.Ingredient] -= item.Count;
             }
 
-            if (dishes[menu] > 0) 
+            if (dishes[menu] > 0)
                 return true;
 
             foreach (RecipeIngredient item in Recipe(menu).Ingredients)
-                if (stock[(int)item.Ingredient] < item.Count) 
+                if (stock[(int)item.Ingredient] < item.Count)
                     return false;
 
             return true;
@@ -1181,12 +1227,12 @@ namespace HamPocha.Gameplay
         {
             int count = State.Hand == menu + 5 ? 1 : 0;
 
-            foreach (int food in State.Food) 
-                if (food == menu) 
+            foreach (int food in State.Food)
+                if (food == menu)
                     count++;
 
-            foreach (KitchenCook cook in State.Inside) 
-                if (cook.Menu == menu && cook.Started) 
+            foreach (KitchenCook cook in State.Inside)
+                if (cook.Menu == menu && cook.Started)
                     count++;
 
             return count;
@@ -1194,11 +1240,11 @@ namespace HamPocha.Gameplay
 
         internal bool HasReadyFood(int menu)
         {
-            if (State.Hand == menu + 5 || Array.IndexOf(State.Food, menu) >= 0) 
+            if (State.Hand == menu + 5 || Array.IndexOf(State.Food, menu) >= 0)
                 return true;
 
             foreach (KitchenCook cook in State.Inside)
-                if (cook.Menu == menu && cook.Ready) 
+                if (cook.Menu == menu && cook.Ready)
                     return true;
 
             return false;
@@ -1215,7 +1261,7 @@ namespace HamPocha.Gameplay
 
         private static void Advance(KitchenCook cook, float seconds, SfxCue readyCue)
         {
-            if (!cook.Started || cook.Remaining <= 0) 
+            if (!cook.Started || cook.Remaining <= 0)
                 return;
 
             cook.Remaining = Mathf.Max(0, cook.Remaining - seconds);
@@ -1230,7 +1276,7 @@ namespace HamPocha.Gameplay
         private int Need(int menu, int ingredient)
         {
             foreach (RecipeIngredient item in Recipe(menu).Ingredients)
-                if ((int)item.Ingredient == ingredient) 
+                if ((int)item.Ingredient == ingredient)
                     return item.Count;
 
             return 0;

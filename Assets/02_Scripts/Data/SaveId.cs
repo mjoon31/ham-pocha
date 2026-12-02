@@ -7,8 +7,10 @@ namespace HamPocha.Data
     [DisallowMultipleComponent]
     public class SaveId : MonoBehaviour
     {
-        [SerializeField] private string _id;
-        [SerializeField, HideInInspector] private string _schema2Key;
+        [SerializeField]
+        private string _id;
+        [SerializeField, HideInInspector]
+        private string _schema2Key;
 
         public string Id => _id;
         public string Schema2Key => _schema2Key;

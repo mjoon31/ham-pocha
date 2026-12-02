@@ -3,7 +3,12 @@ using HamPocha.Gameplay;
 
 namespace HamPocha.Core
 {
-    internal enum LightingArea { Outdoors, Home, PochaInterior }
+    internal enum LightingArea
+    {
+        Outdoors,
+        Home,
+        PochaInterior
+    }
 
     public class WorldClock : MonoBehaviour
     {
@@ -29,9 +34,12 @@ namespace HamPocha.Core
 
         [Header("World Time Settings")]
         [Tooltip("게임 하루에 해당하는 실제 시간입니다. 타이밍 SO를 우선 적용합니다.")]
-        [SerializeField, Min(1f)] private float _realSecondsPerDay = 600f;
-        [SerializeField] private BusinessPacing _pacing;
-        [SerializeField, Min(1)] private int _startDay = 1;
+        [SerializeField, Min(1f)]
+        private float _realSecondsPerDay = 600f;
+        [SerializeField]
+        private BusinessPacing _pacing;
+        [SerializeField, Min(1)]
+        private int _startDay = 1;
 
         private float _secondsIntoDay;
         private GameSessionState _session;
@@ -49,6 +57,7 @@ namespace HamPocha.Core
         private LightingTransition _pochaLighting;
 
         private int _resumeAfterFrame;
+
         public bool CanAdvanceTimers { get { return CanAdvance && Time.frameCount > _resumeAfterFrame; } }
 
         public int DayNumber { get; private set; }
@@ -58,62 +67,67 @@ namespace HamPocha.Core
 
         public bool CanAdvance
         {
-            get { return CanAdvanceOutsideTutorial && !_tutorialPaused &&
-                (IsDaytime || _session == null || !_session.HasPendingBusinessSummary); }
+            get
+            {
+                return CanAdvanceOutsideTutorial
+                    && !_tutorialPaused
+                    && (IsDaytime || _session == null || !_session.HasPendingBusinessSummary);
+            }
         }
 
         internal bool IsApplicationActive => _hasFocus && !_isApplicationPaused;
         internal bool CanAdvanceOutsideTutorial => !IsPaused && IsApplicationActive;
-        internal bool AtTutorialOpeningDeadline => _tutorialOpeningHold && DayNumber == 1 &&
-            _secondsIntoDay >= TutorialOpeningDeadline;
-        internal bool AtTutorialDepartureDeadline => _tutorialDepartureHour > 0 && DayNumber == 1 &&
-            _secondsIntoDay >= _tutorialDepartureDeadline;
+        internal bool AtTutorialOpeningDeadline => _tutorialOpeningHold && DayNumber == 1 && _secondsIntoDay >= TutorialOpeningDeadline;
+        internal bool AtTutorialDepartureDeadline => _tutorialDepartureHour > 0 && DayNumber == 1 && _secondsIntoDay >= _tutorialDepartureDeadline;
 
-        public int Hour
-        {
-            get { return Mathf.FloorToInt(_secondsIntoDay / SecondsPerHour); }
-        }
+        public int Hour { get { return Mathf.FloorToInt(_secondsIntoDay / SecondsPerHour); } }
 
-        public int Minute
-        {
-            get { return Mathf.FloorToInt(_secondsIntoDay / 60f) % 60; }
-        }
+        public int Minute { get { return Mathf.FloorToInt(_secondsIntoDay / 60f) % 60; } }
 
-        public float DayProgress
-        {
-            get { return _secondsIntoDay / SecondsPerDay; }
-        }
+        public float DayProgress { get { return _secondsIntoDay / SecondsPerDay; } }
 
-        internal bool HoldsBusinessSunset => !IsDaytime && _session != null && !_session.ClosedBusinessManually &&
-            (_session.CurrentActivity == PlayerActivity.Business || _session.HasPendingBusinessSummary);
+        internal bool HoldsBusinessSunset => !IsDaytime
+            && _session != null
+            && !_session.ClosedBusinessManually
+            && (_session.CurrentActivity == PlayerActivity.Business || _session.HasPendingBusinessSummary);
         internal bool ClosedBusinessManually => _session != null && _session.ClosedBusinessManually;
 
-        internal static bool IsForestAttackHour(int hour) =>
-            (hour >= EveningHour && hour < 24) || (hour >= 0 && hour < MorningHour);
+        internal static bool IsForestAttackHour(int hour) => (hour >= EveningHour && hour < 24) || (hour >= 0 && hour < MorningHour);
 
         internal bool IsForestCombatTime => IsForestAttackHour(Hour);
         internal bool IsOutdoorEvening => !_lightingPreviewProgress.HasValue && Hour >= EveningHour;
 
         internal bool IsSunset(LightingArea area) => Hour >= SunsetHour || KeepsBusinessSunset(area);
 
-        private bool KeepsBusinessSunset(LightingArea area) =>
-            area == LightingArea.PochaInterior && HoldsBusinessSunset;
+        private bool KeepsBusinessSunset(LightingArea area) => area == LightingArea.PochaInterior && HoldsBusinessSunset;
 
         internal float GetSunsetLightingWeight(LightingArea area, float dayWeight)
         {
-            if (KeepsBusinessSunset(area)) return 1f;
-            if (!IsDaytime) return dayWeight;
+            if (KeepsBusinessSunset(area))
+                return 1f;
+
+            if (!IsDaytime)
+                return dayWeight;
+
             float rise = Mathf.InverseLerp(SunsetHour * SecondsPerHour, FullSunsetHour * SecondsPerHour, _secondsIntoDay);
+
             return Mathf.SmoothStep(0f, 1f, rise);
         }
 
         internal int GetLightingPhase(LightingArea area)
         {
-            if (_lightingPreviewProgress.HasValue) return DayShadows.PhaseAt(_lightingPreviewProgress.Value);
-            if (KeepsBusinessSunset(area)) return 2;
-            if (!IsDaytime) return -1;
+            if (_lightingPreviewProgress.HasValue)
+                return DayShadows.PhaseAt(_lightingPreviewProgress.Value);
+
+            if (KeepsBusinessSunset(area))
+                return 2;
+
+            if (!IsDaytime)
+                return -1;
+
             float morning = MorningHour * SecondsPerHour;
             float daylight = (_secondsIntoDay - morning) / (SecondsPerDay - morning);
+
             return DayShadows.PhaseAt(daylight * .5f);
         }
 
@@ -121,7 +135,9 @@ namespace HamPocha.Core
         {
             int phase = GetLightingPhase(LightingArea.Outdoors);
             int next = phase < 0 ? 0 : phase + 1;
+
             _lightingPreviewProgress = (next + .5f) / 6f;
+
             return next;
         }
 
@@ -134,20 +150,27 @@ namespace HamPocha.Core
         {
             int phase = GetLightingPhase(area);
             double now = Time.unscaledTimeAsDouble;
-            Vector2 blend = area == LightingArea.PochaInterior
-                ? EvaluateLightingBlend(ref _pochaLighting, phase, now)
-                : EvaluateLightingBlend(ref _worldLighting, phase, now);
+            Vector2 blend = area == LightingArea.PochaInterior ? EvaluateLightingBlend(ref _pochaLighting, phase, now) : EvaluateLightingBlend(ref _worldLighting, phase, now);
+
             phasePosition = blend.x;
             dayWeight = blend.y;
-            if (_lightingPreviewProgress.HasValue) return;
-            if (area == LightingArea.Home && !IsDaytime) dayWeight = 0f;
-            if (area != LightingArea.Outdoors) return;
+
+            if (_lightingPreviewProgress.HasValue)
+                return;
+
+            if (area == LightingArea.Home && !IsDaytime)
+                dayWeight = 0f;
+
+            if (area != LightingArea.Outdoors)
+                return;
 
             // 야외는 자정까지 낮 조명 비중을 줄여 00:00에 밝기가 되돌아오지 않게 한다.
-            if (!IsDaytime) dayWeight = 0f;
+            if (!IsDaytime)
+                dayWeight = 0f;
             else if (IsOutdoorEvening)
             {
                 float fade = Mathf.InverseLerp(EveningHour * SecondsPerHour, SecondsPerDay, _secondsIntoDay);
+
                 dayWeight *= 1f - Mathf.SmoothStep(0f, 1f, fade);
             }
         }
@@ -160,26 +183,29 @@ namespace HamPocha.Core
                 transition.Phase = targetPhase;
                 transition.From = transition.To = new Vector2(Mathf.Max(0, targetPhase), targetPhase < 0 ? 0f : 1f);
                 transition.StartedAt = now;
+
                 return transition.To;
             }
 
             float elapsed = (float)(now - transition.StartedAt);
             float t = Mathf.SmoothStep(0f, 1f, elapsed / LightingTransitionSeconds);
             Vector2 current = Vector2.Lerp(transition.From, transition.To, t);
-            if (targetPhase == transition.Phase) return current;
 
-            if (targetPhase >= 0 && current.y == 0f) current.x = targetPhase;
+            if (targetPhase == transition.Phase)
+                return current;
+
+            if (targetPhase >= 0 && current.y == 0f)
+                current.x = targetPhase;
+
             transition.From = current;
             transition.To = targetPhase < 0 ? new Vector2(current.x, 0f) : new Vector2(targetPhase, 1f);
             transition.StartedAt = now;
             transition.Phase = targetPhase;
+
             return current;
         }
 
-        public bool IsDaytime
-        {
-            get { return Hour >= MorningHour; }
-        }
+        public bool IsDaytime { get { return Hour >= MorningHour; } }
 
         private void Awake()
         {
@@ -211,6 +237,7 @@ namespace HamPocha.Core
             // 전면 플레이 중에는 주문 타이머와 같이 테스트 배속을 적용한다.
             float daySeconds = _pacing != null ? _pacing.Current.WorldDaySeconds : _realSecondsPerDay;
             float worldSecondsPerGameSecond = SecondsPerDay / daySeconds;
+
             Advance(Time.deltaTime * worldSecondsPerGameSecond);
         }
 
@@ -220,18 +247,23 @@ namespace HamPocha.Core
             bool wasForestCombatTime = IsForestCombatTime;
             int previousBusinessDay = BusinessDayNumber;
             float previousTime = _secondsIntoDay;
+
             _secondsIntoDay += worldSeconds;
+
             if (_tutorialDepartureHour > 0 && DayNumber == 1)
                 _secondsIntoDay = Mathf.Min(_secondsIntoDay, _tutorialDepartureDeadline);
+
             if (_tutorialOpeningHold && DayNumber == 1)
                 _secondsIntoDay = Mathf.Min(_secondsIntoDay, TutorialOpeningDeadline);
 
             if (_tutorialSleepHold)
             {
                 float deadline = wasDaytime ? SecondsPerDay + TutorialSleepDeadline : TutorialSleepDeadline;
+
                 if (_secondsIntoDay >= deadline)
                 {
                     _secondsIntoDay = deadline;
+
                     if (previousTime != deadline)
                         Debug.Log("[Gameplay] event=tutorial_sleep_clock result=held hour=05:00", this);
                 }
@@ -247,10 +279,13 @@ namespace HamPocha.Core
                     Debug.Log($"[Gameplay] [frame={Time.frameCount}] 월드 날짜 진행: 진행 완료. event=world_day result=advanced day={DayNumber}", this);
                 }
             }
+
             if (wasDaytime != IsDaytime && Debug.isDebugBuild)
                 Debug.Log($"[Gameplay] event=daylight_period result=changed daytime={IsDaytime}", this);
+
             if (wasForestCombatTime != IsForestCombatTime && Debug.isDebugBuild)
                 Debug.Log($"[Gameplay] event=forest_combat_time result=changed active={IsForestCombatTime} hour={Hour:00}", this);
+
             if (previousBusinessDay != BusinessDayNumber && Debug.isDebugBuild)
                 Debug.Log($"[Gameplay] event=business_day result=advanced day={BusinessDayNumber}", this);
         }
@@ -259,22 +294,31 @@ namespace HamPocha.Core
 
         internal bool TryAdvanceForTest(int hour)
         {
-            if ((!Application.isEditor && !Debug.isDebugBuild) || !CanAdvance ||
-                (hour != 0 && hour != OpeningHour)) return false;
+            if ((!Application.isEditor && !Debug.isDebugBuild) || !CanAdvance || (hour != 0 && hour != OpeningHour))
+                return false;
 
             ClearLightingPreview();
+
             float target = hour * SecondsPerHour;
-            if (_secondsIntoDay == target) return false;
-            if (_secondsIntoDay > target) DayNumber++;
+
+            if (_secondsIntoDay == target)
+                return false;
+
+            if (_secondsIntoDay > target)
+                DayNumber++;
+
             _secondsIntoDay = target;
 
             Debug.Log($"[Gameplay] frame={Time.frameCount} event=test_clock_jump result=advanced day={DayNumber} hour={hour:00}", this);
+
             return true;
         }
 
         public void AdvanceToMorning()
         {
-            if (IsDaytime) return;
+            if (IsDaytime)
+                return;
+
             SetTutorialSleepHold(false);
             _secondsIntoDay = MorningHour * SecondsPerHour;
             Debug.Log($"[Gameplay] event=business_day result=advanced reason=sleep day={BusinessDayNumber}", this);
@@ -303,21 +347,26 @@ namespace HamPocha.Core
 
         internal void SetTutorialPaused(bool paused)
         {
-            if (_tutorialPaused == paused) return;
+            if (_tutorialPaused == paused)
+                return;
 
             _tutorialPaused = paused;
+
             if (!paused)
             {
                 _skipNextTick = true;
                 _resumeAfterFrame = Time.frameCount + 1;
             }
+
             if (Debug.isDebugBuild)
                 Debug.Log($"[Gameplay] frame={Time.frameCount} event=tutorial_pause result=changed paused={paused}", this);
         }
 
         internal void SetTutorialDepartureHold(int hour)
         {
-            if (_tutorialDepartureHour == hour) return;
+            if (_tutorialDepartureHour == hour)
+                return;
+
             _tutorialDepartureHour = hour;
             // 기존 저장이 지정 시각을 지났어도 시간을 과거로 돌리지 않는다.
             _tutorialDepartureDeadline = Mathf.Max(_secondsIntoDay, hour * SecondsPerHour);
@@ -326,14 +375,18 @@ namespace HamPocha.Core
 
         internal void SetTutorialOpeningHold(bool hold)
         {
-            if (_tutorialOpeningHold == hold) return;
+            if (_tutorialOpeningHold == hold)
+                return;
+
             _tutorialOpeningHold = hold;
             Debug.Log($"[Gameplay] event=tutorial_opening_clock result=changed enabled={hold}", this);
         }
 
         internal void SetTutorialSleepHold(bool hold)
         {
-            if (_tutorialSleepHold == hold) return;
+            if (_tutorialSleepHold == hold)
+                return;
+
             _tutorialSleepHold = hold;
             Debug.Log($"[Gameplay] event=tutorial_sleep_clock result=changed enabled={hold}", this);
         }

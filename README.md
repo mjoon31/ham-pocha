@@ -1,19 +1,21 @@
+<p align="center"><img src="https://mjoon31.github.io/mjoon31/assets/media/ham-pocha/app-icon.png" width="150" height="150" alt="햄포차 앱 아이콘"></p>
+
 <h1 align="center">🐹 햄포차 <small>| Ham Pocha</small></h1>
 
 <p align="center"><strong>낮에는 숲에서 재료를 모으고, 저녁에는 햄스터 포차를 엽니다.</strong></p>
 
 <p align="center">
-  <kbd>Android</kbd> &nbsp; <kbd>싱글 플레이</kbd> &nbsp; <kbd>출시 준비 중</kbd>
+  <kbd>Android</kbd> &nbsp; <kbd>싱글 플레이</kbd> &nbsp; <kbd>개인 개발 | AI 협업</kbd> &nbsp; <kbd>출시 준비 중</kbd>
 </p>
 
-<p align="center"><strong>개발 기간</strong> 2026년 11/5&#126;11/6, 11/11&#126;11/23</p>
+<p align="center"><strong>개발 기간</strong> 2026.11.05 ~ 11.06, 11.11 ~ 11.23</p>
 
 <p align="center">
   <a href="https://mjoon31.github.io/mjoon31/projects/ham-pocha/">햄포차 프로젝트 소개</a>
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/wiki/AI-Collaboration">AI 협업 과정과 주요 사례</a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/mjoon31/ham-pocha/tree/dev">개발 브랜치</a>
+  <a href="https://github.com/mjoon31/ham-pocha/tree/dev">공개 코드 보기</a>
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/blob/dev/Docs/Issue_Records/README.md">작업 기록</a>
   &nbsp;|&nbsp;
@@ -23,6 +25,8 @@
 ---
 
 햄포차는 햄스터가 숲에서 재료를 모아, 마을의 포차를 운영하는 캐주얼 경영 시뮬레이션 게임입니다. 당근 수프와 바삭 토스트로 장사를 시작하고, 판매로 얻은 골드와 경험치로 레시피를 강화해 새 메뉴와 숲, 야시장을 엽니다.
+
+이 저장소에는 공개 대상으로 정한 코드와 개발 기록을 모았습니다. 전체 게임을 실행하는 데 필요한 씬, 프리팹, 외부 SDK는 공개본에서 제외했습니다. [빌드별 검증 범위](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)
 
 ## 🌿 숲에서 포차까지
 
@@ -35,6 +39,12 @@
 ## 🛠️ 개발 기록
 
 **Unity 2022.3.62f3, C#, URP**로 제작했습니다. 공통 시스템은 Main 씬에 두고 마을과 포차를 오갈 때도 조리와 손님 행동이 이어지도록 구성했습니다. 레시피는 ScriptableObject로 관리하고, 로컬 JSON 저장과 Firebase를 연결해 계정별 진행을 복원합니다.
+
+### 공개 코드 읽는 순서
+
+1. [영업일과 마감](https://github.com/mjoon31/ham-pocha/blob/dev/Assets/02_Scripts/Gameplay/Session/GameSessionState.cs)에서 영업 상태를 보고 [마감과 야외 예약 검사](https://github.com/mjoon31/ham-pocha/blob/dev/Docs/Test/Logs/2026-11-21_pocha-close-and-outdoor-queue.md)에서 경계 조건을 확인할 수 있습니다.
+2. [재료 입고](https://github.com/mjoon31/ham-pocha/blob/dev/Assets/02_Scripts/Gameplay/Business/KitchenStock.cs)와 [조리](https://github.com/mjoon31/ham-pocha/blob/dev/Assets/02_Scripts/Gameplay/Business/CookingStation.cs)는 첫 영업일에 재고와 주문이 이어지는 지점입니다.
+3. [저장 ID 도구](https://github.com/mjoon31/ham-pocha/blob/dev/Assets/02_Scripts/Editor/SaveIdSetup.cs)와 [사용 안내](https://github.com/mjoon31/ham-pocha/blob/dev/Docs/Editor_Tools/SaveIdSetup.md)에서 기존 ID를 보존하는 등록 절차를 볼 수 있습니다.
 
 ### AI 협업과 검수
 
@@ -53,6 +63,6 @@
 
 ### 출시 준비
 
-Google Play 대한민국 비공개 테스트를 준비하고 있습니다. Unity와 Android 기기에서 게임을 검수했으며, Google Play 설치본의 로그인·저장·보상 광고는 비공개 테스트 배포 후 확인합니다.
+2026.12.02 기준 출시 준비 중입니다. 공개 검증 기록에는 빌드별로 확인한 기기와 플레이 범위를 표시했습니다.
 
 공개 저장소에서 검수한 개발 문서와 공개 범위에 포함된 원본 코드를 볼 수 있습니다. 플레이 영상, 스크린샷과 프로젝트 자료는 [햄포차 프로젝트 소개](https://mjoon31.github.io/mjoon31/projects/ham-pocha/)에 모았습니다.

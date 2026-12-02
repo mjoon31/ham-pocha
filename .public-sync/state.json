@@ -75,7 +75,8 @@
     "038ef353-ff12-4b36-84c2-fe056c15874a",
     "63ab7ef8-874f-4c68-bdd2-dac7fbd1b78a",
     "a5b73567-db32-4ee0-979f-5abf519c189a",
-    "b676b1bf-e299-4318-8153-8ca8cb0e38bf"
+    "b676b1bf-e299-4318-8153-8ca8cb0e38bf",
+    "6b0a558c-2535-4ae9-839c-e4abdfa0e560"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -88,7 +89,7 @@
     "Docs/Issue_Records/Records/IR-20261106-001_project-rename.md": "9d9946b2d21919e38f34a2d995717888804c6848",
     "Docs/Issue_Records/Records/IR-20261106-002_branch-policy.md": "aa54929494862e6a5c14e34a839749bb144e7a5b",
     "Docs/Issue_Records/Records/IR-20261106-003_public-sync.md": "d27a176637ea702e3af985fa7eda3993ff246527",
-    "Docs/README.md": "621697406f0cf7b73527bd197582a73e01d72d6a",
+    "Docs/README.md": "aeb88bfc126304bb35cbe4c7d0b00b763413f19b",
     "Docs/Research/Competitor_Comparison.md": "25668d2d158644efc250138e8274e3ab66cc34cf",
     "Docs/Research/Concept_Comparison.md": "2cc56d4ee22e79e1faa706232ddccd746e11df93",
     "Docs/Research/Concept_Comparison_Round1.md": "56d49a71ef5a94cef58127a1d3a2047dc5749302",
@@ -223,7 +224,7 @@
     "Docs/Test/Logs/2026-11-21_pocha-close-and-outdoor-queue.md": "a853ce230f68aa0266676bb1a3251f7bf424b898",
     "Docs/Test/Logs/2026-11-21_grid-registration.md": "8cbd0cf1ce8b7c8568a69cd59d4f68a43e8b55f9",
     "Docs/Test/Logs/2026-11-23_first-day-flow.md": "81c734de39f4bbe1ec9eb69437d7f3e61686055a",
-    "README.md": "cc1985ada720fa44c292f4f87ebd4908bd18b644",
+    "README.md": "a8d25d18cbd8e2097f540dde436669b609300029",
     "Assets/00_ThirdParty/Sounds Assts/Footsteps & Foley SFX/Stone/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/08_Audio/Sfx/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/09_Data/Characters/Customization/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",

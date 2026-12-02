@@ -34,6 +34,19 @@ namespace HamPocha.Gameplay
             !_loader.IsTransitioning && !_loader.IsStartupLoading && !_loader.IsSessionBlocked && !IsIntro;
 
         public bool CanShow => CanDrawHud && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen && (!_loader.IsUiOpen || HasWheel);
+        internal bool CanOpenFromCurrentPosition
+        {
+            get
+            {
+                if (!CanDrawHud || _loader.PlayerBody == null) return false;
+                if (IsInside) return true;
+
+                Vector3 position = _loader.PlayerBody.position;
+                position.y = _businessArea.center.y;
+
+                return _businessArea.Contains(position);
+            }
+        }
         internal bool IsTutorialMenuPaused => _loader.IsTutorialMenuPaused;
         internal float OrderDuration(int phase) => phase == 2 ? _timing.AcceptWaitSeconds : _timing.FoodWaitSeconds;
 
@@ -83,8 +96,6 @@ namespace HamPocha.Gameplay
         private float _insideMinZ;
         private float _counterContactMinZ;
         private float _insideMaxZ;
-        private Bounds _thirdCookerBounds;
-        private bool _hasThirdCookerBounds;
         private AudioListener _villageAudio;
         private MarketInteractable _market;
         private BoxCollider[] _marketFootprints = System.Array.Empty<BoxCollider>();
@@ -480,7 +491,6 @@ namespace HamPocha.Gameplay
                 face.x -= clearance + .04f;
                 _cookApproaches[i] = root.TransformPoint(face);
             }
-            CacheThirdCookerBounds();
             RestoreInsidePosition();
             for (int i = 0; i < _visitors.Length; i++)
             {
@@ -695,7 +705,10 @@ namespace HamPocha.Gameplay
                 NotifyLocked("재료가 부족해요. 냉장고에 재료를 보관해 주세요", "opening_ingredients_missing", missingIngredients: true);
                 return;
             }
-            bool success = open ? _loader.TryStopBusiness(out _) : _loader.TryStartBusiness(_market, out _);
+            string message;
+            bool success = open ? _loader.TryStopBusiness(out message) : _loader.TryStartBusiness(_market, out message);
+            if (!success && !open && message == GameSessionState.BusinessFatigueRequirement)
+                _hud.ShowLockedNotice("현재 햄스터의 피로가 부족해요.", true, false, "피로 부족");
             if (success)
             {
                 if (open) CloseOrders();
@@ -712,7 +725,26 @@ namespace HamPocha.Gameplay
 
         public void Discard()
         {
-            if (!CanShow || HasWheel || Hand < 0) return;
+            if (!CanShow || HasWheel) return;
+            if (Hand < 0)
+            {
+                FindTarget();
+                bool recovered = false;
+                if (!_ambiguous && _near == Target.Cook) recovered = Stock.TryRecoverIngredient(_nearSlot);
+                else if (!_ambiguous && _near == Target.Outdoor)
+                {
+                    recovered = Stock.TryCancelQueuedSkewer(_nearSlot, out string reason);
+                    if (!recovered) _hud.ShowLockedNotice(reason, false, false);
+                }
+                if (recovered)
+                {
+                    Sfx.Play(SfxCue.Pickup);
+                    PlayInteractionMotion();
+                }
+                LogAction("recover_or_cancel", recovered);
+
+                return;
+            }
             if (!Stock.TryDiscardHand())
             {
                 NotifyLocked("첫 조리 실습에 필요한 마지막 당근이나 수프는 남겨주세요", "tutorial_last_carrot", missingIngredients: true);
@@ -1089,10 +1121,12 @@ namespace HamPocha.Gameplay
         }
 
         internal bool WheelShowsDisplay => _wheel == Wheel.Display;
+        internal bool WheelShowsOutdoor => _wheel == Wheel.Outdoor;
 
         internal bool IsSkewerItem(int key) => key >= SkewerKeyStart && key < SkewerKeyStart + OutdoorMenu.RecipeCount;
 
         internal Sprite SkewerIcon(int key) => Stock.Skewer(key - SkewerKeyStart)?.Icon;
+        internal OutdoorRecipe SkewerRecipe(int key) => IsSkewerItem(key) ? Stock.Skewer(key - SkewerKeyStart) : null;
 
         internal bool WheelItemLocked(int key)
         {
@@ -1173,7 +1207,7 @@ namespace HamPocha.Gameplay
                 Consider(_food, pos, Target.Food, 0, StorageRange);
                 for (int i = 0; i < 3; i++)
                 {
-                    if (CanInteractWithCooker(i)) ConsiderCooker(i, pos, facingPosition, facing);
+                    if (CanInteractWithCooker(i)) ConsiderCooker(i, pos);
                     if (CanInteractWithOrder(i)) ConsiderOrder(i, pos, facingPosition, facing);
                 }
             }
@@ -1360,7 +1394,7 @@ namespace HamPocha.Gameplay
             if (cook.Ready) return Hand == -1;
             if (cook.Started) return false;
 
-            return Stock.CanInsert(slot) || Stock.CanChangeMenu(slot);
+            return Stock.CanInsert(slot) || Stock.CanChangeMenu(slot) || Stock.CanRecoverIngredient(slot);
         }
 
         private void GetCookerSideRange(int slot, float halfWidth, out float minAlong, out float maxAlong)
@@ -1372,62 +1406,11 @@ namespace HamPocha.Gameplay
             if (slot < 2 && !CanInteractWithCooker(slot + 1)) minAlong -= CookerNeighborReach;
         }
 
-        private void CacheThirdCookerBounds()
-        {
-            _hasThirdCookerBounds = false;
-            foreach (MeshFilter part in _cook[2].GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (part.sharedMesh == null || !part.TryGetComponent(out Renderer renderer) || !renderer.enabled) continue;
-
-                AddThirdCookerBounds(part.sharedMesh.bounds, part.transform);
-            }
-            if (_hasThirdCookerBounds)
-            {
-                Debug.Log($"[Scene] event=pocha_cooker_facing result=ready slot=3 min_x={_thirdCookerBounds.min.x:F3} max_x={_thirdCookerBounds.max.x:F3} min_z={_thirdCookerBounds.min.z:F3} max_z={_thirdCookerBounds.max.z:F3}", this);
-                return;
-            }
-
-            BoxCollider footprint = _cook[2].GetComponent<BoxCollider>();
-            if (footprint != null) AddThirdCookerBounds(new Bounds(footprint.center, footprint.size), footprint.transform);
-            Debug.LogWarning("[Scene] event=pocha_cooker_facing result=fallback reason=missing_model_mesh slot=3", this);
-        }
-
-        private void AddThirdCookerBounds(Bounds bounds, Transform frame)
-        {
-            for (int x = -1; x <= 1; x += 2)
-            {
-                for (int y = -1; y <= 1; y += 2)
-                {
-                    for (int z = -1; z <= 1; z += 2)
-                    {
-                        Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(x, y, z));
-                        corner = _insideRoom.InverseTransformPoint(frame.TransformPoint(corner));
-                        if (_hasThirdCookerBounds) _thirdCookerBounds.Encapsulate(corner);
-                        else _thirdCookerBounds = new Bounds(corner, Vector3.zero);
-                        _hasThirdCookerBounds = true;
-                    }
-                }
-            }
-        }
-
-        private bool IsFacingThirdCooker(Vector3 player, Vector3 facing)
-        {
-            if (!_hasThirdCookerBounds) return false;
-
-            Vector3 origin = _insideRoom.InverseTransformPoint(player);
-            Vector3 direction = _insideRoom.InverseTransformDirection(facing);
-            origin.y = _thirdCookerBounds.center.y;
-            direction.y = 0f;
-            if (direction.sqrMagnitude < .0001f) return false;
-
-            return _thirdCookerBounds.IntersectRay(new Ray(origin, direction));
-        }
-
-        private void ConsiderCooker(int slot, Vector3 player, Vector3 facingPosition, Vector3 facing)
+        private void ConsiderCooker(int slot, Vector3 player)
         {
             Transform cooker = _cook[slot];
             if (cooker == null || !cooker.gameObject.activeInHierarchy) return;
-            if (slot == 2 && !IsFacingThirdCooker(facingPosition, facing)) return;
+            // 3번도 기존 접근 구역 안에서는 다른 조리대와 같은 공용 시선 선택을 사용한다.
 
             Vector3 approach = _cookApproaches[slot];
             Vector3 delta = player - approach;
@@ -1512,9 +1495,42 @@ namespace HamPocha.Gameplay
                 else _wheelItems[i] = Stock.IsUnlocked(i) ? i + 5 : -1;
             }
             _hud.OpenWheel(_wheelItems, _wheelSize);
+            RestoreWheelSelection(wheel, slot);
+            if (_selected >= 0) _hud.Highlight(_selected);
             _loader.RefreshKitchenControl();
             PlayInteractionMotion();
-            Debug.Log($"[Input] event=kitchen_wheel result=opened type={wheel}", this);
+            Debug.Log($"[Input] event=kitchen_wheel result=opened type={wheel} selected={_selected}", this);
+        }
+
+        private void RestoreWheelSelection(Wheel wheel, int slot)
+        {
+            _selected = -1;
+            int remembered = -1;
+            if (wheel == Wheel.Fridge && Stock.State.LastFridgeIngredient > 0)
+                remembered = InventoryKey(Stock.State.LastFridgeIngredient - 1);
+            else if (wheel == Wheel.Food)
+                remembered = Stock.State.LastFoodItem > 0 ? Stock.State.LastFoodItem - 1 : Stock.LatestStoredItem();
+            else if (wheel == Wheel.Cook && Stock.State.Inside[slot].LastRecipe > 0)
+                remembered = Stock.State.Inside[slot].LastRecipe + 4;
+            else if (wheel == Wheel.Outdoor && Stock.State.SkewerCooks[slot].Selection > 0)
+                remembered = SkewerKeyStart + Stock.State.SkewerCooks[slot].Selection - 1;
+            else if (wheel == Wheel.Display) remembered = EquipmentBadgeItem(6);
+
+            for (int i = 0; i < _wheelSize; i++)
+            {
+                if (_wheelItems[i] != remembered || remembered < 0 || WheelItemLocked(remembered)) continue;
+                _selected = i;
+                break;
+            }
+            if (_selected < 0)
+            {
+                for (int i = 0; i < _wheelSize; i++)
+                {
+                    if (_wheelItems[i] < 0 || WheelItemLocked(_wheelItems[i])) continue;
+                    _selected = i;
+                    break;
+                }
+            }
         }
 
         private void ReadWheel()

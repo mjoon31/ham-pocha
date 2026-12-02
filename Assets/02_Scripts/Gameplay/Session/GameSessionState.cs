@@ -32,6 +32,14 @@ namespace HamPocha.Gameplay
         public const int ExplorationEntryCost = 10;
         public const int BusinessStartCost = 20;
 
+        internal static string BusinessFatigueRequirement => $"영업을 시작하려면 피로 {BusinessStartCost}이 필요합니다.";
+        private static string ExplorationFatigueRequirement => $"탐험을 시작하려면 피로 {ExplorationEntryCost}이 필요합니다.";
+
+        internal bool IsExplorationFatigueBlocked(SceneType region)
+        {
+            return !CanEnterRegion(region, out string reason) && reason == ExplorationFatigueRequirement;
+        }
+
         public int LastOrderMinute { get { return ClosingHour * 60; } }
         public string BusinessHoursText => "12:00~24:00 · 하루 한 번 개점";
         public int CompletedExplorations { get; private set; }
@@ -213,7 +221,7 @@ namespace HamPocha.Gameplay
 
             if (isForest && ExplorationCost(region) > 0 && !_fatigue.CanSpend(ExplorationEntryCost))
             {
-                message = "탐험을 시작하려면 피로 10이 필요합니다.";
+                message = ExplorationFatigueRequirement;
 
                 return false;
             }
@@ -260,7 +268,7 @@ namespace HamPocha.Gameplay
                     int cost = ExplorationCost(region);
                     if (cost > 0 && !_fatigue.TrySpend(cost, "exploration_entry"))
                     {
-                        message = "탐험을 시작하려면 피로 10이 필요합니다.";
+                        message = ExplorationFatigueRequirement;
 
                         return false;
                     }
@@ -308,7 +316,7 @@ namespace HamPocha.Gameplay
 
             if (!_fatigue.TrySpend(BusinessStartCost, "business_start"))
             {
-                message = $"영업을 시작하려면 피로 {BusinessStartCost}이 필요합니다.";
+                message = BusinessFatigueRequirement;
 
                 return false;
             }

@@ -53,7 +53,7 @@
 - **레시피와 성장** - 메뉴의 재료, 조리 시간, 기본 가격과 아이콘을 ScriptableObject로 관리합니다. 조리, 메뉴 선택, 강화 화면에서 같은 데이터를 사용하고, 성장 단계에 맞춰 판매가와 비용을 계산합니다.
 - **탐험과 미니맵** - 일반 탐험에서 숲을 새로 방문하면 채집물과 몬스터를 재배치합니다. 같은 방문을 이어갈 때는 저장한 수집 상태를 불러오고 미니맵에도 남은 수집 대상을 표시합니다. 미완료 튜토리얼에서 숲으로 돌아갈 때도 진행하던 수집을 이어갈 수 있습니다.
 - **가구 배치와 접근 경로** - 가구가 차지하는 격자와 입구, 침대까지의 접근 경로를 검사합니다. 침대는 벽 옆에도 놓을 수 있으며, 양쪽 출구가 모두 막히지 않도록 새 가구의 배치를 제한합니다.
-- **계정별 진행 저장** - 로컬 JSON과 Firebase를 연결해 계정별 진행을 저장하고 다시 불러옵니다. 업데이트, 앱 재시작과 클라우드 복원에서 확인한 내용과 남은 검수는 [빌드별 검증 기록](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)에 정리했습니다.
+- **계정별 진행 저장** - 로컬 JSON과 Firebase를 연결해 계정별 진행을 저장하고 다시 불러옵니다. 업데이트와 앱 재시작 후의 저장 상태, 클라우드 복원 결과는 [빌드별 검증 기록](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)에서 볼 수 있습니다.
 
 [시스템 아키텍처](https://github.com/mjoon31/ham-pocha/wiki/System-Architecture)
 
@@ -83,6 +83,6 @@
 
 ### 출시 준비
 
-2026.12.02 기준 비공개 테스트 피드백을 반영하며 출시를 준비하고 있습니다. 빌드별 테스트 환경과 플레이 결과, 남은 검수는 [검증 현황](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)에서 볼 수 있습니다.
+2026.12.02 기준 비공개 테스트 피드백을 반영하며 출시를 준비하고 있습니다. [빌드별 테스트 결과](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)
 
 플레이 영상, 스크린샷과 프로젝트 자료는 [프로젝트 상세 소개](https://mjoon31.github.io/mjoon31/projects/ham-pocha/)와 [프로젝트 자료](https://mjoon31.github.io/mjoon31/projects/ham-pocha/#resources)에 모았습니다.

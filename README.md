@@ -1,6 +1,6 @@
 <p align="center"><img src="https://mjoon31.github.io/mjoon31/assets/media/ham-pocha/app-icon.png" width="150" height="150" alt="햄포차 앱 아이콘"></p>
 
-<h1 align="center">🐹 햄포차 <small>| Ham Pocha</small></h1>
+<h1 align="center">햄포차 <small>| Ham Pocha</small></h1>
 
 <p align="center"><strong>낮에는 숲에서 재료를 모으고, 저녁에는 햄스터 포차를 엽니다.</strong></p>
 
@@ -19,7 +19,7 @@
   <a href="https://mjoon31.github.io/mjoon31/projects/ham-pocha/#resources">프로젝트 자료</a>
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/wiki">개발 위키</a>
-  &nbsp;|&nbsp;
+  <br>
   <a href="https://github.com/mjoon31/ham-pocha/wiki/AI-Collaboration">AI 협업 과정과 주요 사례</a>
   &nbsp;|&nbsp;
   <a href="https://github.com/mjoon31/ham-pocha/tree/main/Assets/02_Scripts">공개 코드 보기</a>
@@ -35,7 +35,7 @@
 
 이 저장소에는 공개 대상으로 정한 코드와 개발 기록을 모았습니다. 빌드별로 확인한 내용은 [검증 기록](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)에서 볼 수 있습니다.
 
-## 🌿 숲에서 포차까지
+## 숲에서 포차까지
 
 | 숲에서 | 포차 안에서 | 야시장에서 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@
 
 [영업 흐름](https://github.com/mjoon31/ham-pocha/wiki/Core-Loop-and-Business)
 
-## 🛠️ 개발 기록
+## 개발 기록
 
 **Unity 2022.3.62f3 | C# | URP**로 제작했습니다.
 

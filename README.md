@@ -2,7 +2,7 @@
 
 <h1 align="center">햄포차 <small>| Ham Pocha</small></h1>
 
-<p align="center"><strong>낮에는 숲에서 재료를 모으고, 저녁에는 햄스터 포차를 엽니다.</strong></p>
+<p align="center"><strong>오전에는 숲에서 재료를 모으고, 오후에는 포장마차를 엽니다.</strong></p>
 
 <p align="center">
   <kbd>Android | 가로 화면</kbd> &nbsp; <kbd>싱글 플레이</kbd> &nbsp; <kbd>개인 개발 | AI 협업</kbd> &nbsp; <kbd>출시 준비 중</kbd>

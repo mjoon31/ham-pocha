@@ -47,6 +47,7 @@ namespace HamPocha.Core
         private bool _isApplicationPaused;
         private bool _tutorialPaused;
         private bool _tutorialOpeningHold;
+        private bool _tutorialSalesHold;
         private bool _tutorialSleepHold;
         private int _tutorialDepartureHour;
         private float _tutorialDepartureDeadline;
@@ -256,6 +257,9 @@ namespace HamPocha.Core
             if (_tutorialOpeningHold && DayNumber == 1)
                 _secondsIntoDay = Mathf.Min(_secondsIntoDay, TutorialOpeningDeadline);
 
+            if (_tutorialSalesHold && _secondsIntoDay >= SecondsPerDay)
+                _secondsIntoDay = Mathf.Max(previousTime, SecondsPerDay - .1f);
+
             if (_tutorialSleepHold)
             {
                 float deadline = wasDaytime ? SecondsPerDay + TutorialSleepDeadline : TutorialSleepDeadline;
@@ -380,6 +384,15 @@ namespace HamPocha.Core
 
             _tutorialOpeningHold = hold;
             Debug.Log($"[Gameplay] event=tutorial_opening_clock result=changed enabled={hold}", this);
+        }
+
+        internal void SetTutorialSalesHold(bool hold)
+        {
+            if (_tutorialSalesHold == hold)
+                return;
+
+            _tutorialSalesHold = hold;
+            Debug.Log($"[Gameplay] event=tutorial_sales_clock result=changed held={hold}", this);
         }
 
         internal void SetTutorialSleepHold(bool hold)

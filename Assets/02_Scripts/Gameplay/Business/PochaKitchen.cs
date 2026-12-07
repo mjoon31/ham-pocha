@@ -23,6 +23,7 @@ namespace HamPocha.Gameplay
 
         public KitchenStock Stock { get; private set; }
         public bool IsInside { get; private set; }
+        internal bool InteriorLoadFailed => _interiorLoadFailed;
 
         public bool HasWheel { get { return _wheel != Wheel.None; } }
 
@@ -215,7 +216,41 @@ namespace HamPocha.Gameplay
         internal RectTransform FirstDayOrderBadge(int slot) => _hud?.FirstDayOrderBadge(slot);
 
         internal Transform FirstDayIngredientSource => Stock.TutorialStoredItem() >= 0 ? _food : _fridge;
-        internal int FirstDayPracticeCookSlot => Stock.TutorialSoupCookSlot();
+        internal int FirstDayPracticeCookSlot
+        {
+            get
+            {
+                if (_wheel == Wheel.Cook)
+                    return _wheelCook;
+
+                int selected = Stock.TutorialSoupCookSlot();
+                if (selected >= 0)
+                    return selected;
+
+                FindTarget();
+                if (_near == Target.Cook && !_ambiguous)
+                    return _nearSlot;
+
+                int nearest = 0;
+                float distance = float.PositiveInfinity;
+                if (InsideBody == null)
+                    return nearest;
+
+                for (int i = 0; i < _cook.Length; i++)
+                {
+                    Vector3 offset = _cook[i].position - InsideBody.position;
+                    offset.y = 0f;
+                    if (offset.sqrMagnitude >= distance)
+                        continue;
+                    nearest = i;
+                    distance = offset.sqrMagnitude;
+                }
+
+                return nearest;
+            }
+        }
+
+        internal bool IsFirstDayCooker(Transform target) => target != null && System.Array.IndexOf(_cook, target) >= 0;
 
         internal Transform FirstDayGuest(int slot) => slot >= 0 ? _visitors[slot] : null;
 
@@ -239,7 +274,9 @@ namespace HamPocha.Gameplay
         }
 
         internal bool IsBusinessPanelOpen => _hud != null && _hud.IsBusinessPanelOpen;
-        internal bool CanConfirmBusinessPanel => !Sales.SummaryPending && (IsOpen ? _session.CanFinishCurrentBusiness : _session.CanOpenAtCurrentTime);
+        internal bool CanConfirmBusinessPanel => !Sales.SummaryPending && (IsOpen
+            ? _session.CanFinishCurrentBusiness && TutorialUi.Current?.WaitsForStarterSellout != true
+            : _session.CanOpenAtCurrentTime);
 
         internal bool CanFinishFirstDaySales
         {
@@ -392,6 +429,8 @@ namespace HamPocha.Gameplay
             FinishEntryWait();
         }
 
+        internal void QueueInteriorView() => _restoreView = true;
+
         public KitchenSaveData Capture()
         {
             if (InsideBody != null)
@@ -425,10 +464,10 @@ namespace HamPocha.Gameplay
                 if (_village != _loader.CurrentRegion.transform)
                     BindVillage(_loader.CurrentRegion.transform);
 
-                if (!_loading && !_interiorReady && !_interiorLoadFailed && !_loader.IsStartupLoading && !IsIntro)
+                if (!_loading && !_interiorReady && !_interiorLoadFailed && (!_loader.IsStartupLoading || _restoreView) && !IsIntro)
                     StartCoroutine(LoadInterior());
 
-                if (_restoreView && _interiorReady && CanShow)
+                if (_restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
                 {
                     _restoreView = false;
                     SetView(true);
@@ -2730,6 +2769,11 @@ namespace HamPocha.Gameplay
             else if (order.Phase == 3 && HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
             {
                 bool correct = Hand == order.Menu + 5;
+                if (!correct && TutorialUi.Current?.ProtectsStarterStock == true && KitchenStock.IsStarterFood(Hand))
+                {
+                    LogAction("tutorial_wrong_food_kept");
+                    return;
+                }
 
                 Stock.State.Hand = -1;
                 PlayInteractionMotion();

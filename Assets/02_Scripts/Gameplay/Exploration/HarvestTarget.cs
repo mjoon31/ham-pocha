@@ -37,7 +37,6 @@ namespace HamPocha.Gameplay
         private int _legacyHitCount;
         private Vector3 _spawnPosition;
         private bool _hasSpawnState;
-        private bool _useTutorialYield;
         private WorldClock _clock;
         private int _dayYield;
         private int _entryNightYield = -1;
@@ -133,10 +132,8 @@ namespace HamPocha.Gameplay
 
         public int YieldCount => _clock != null && _clock.IsDaytime ? _dayYield : _entryNightYield >= 0 ? _entryNightYield : _yieldCount;
         internal int RegularYield => _yieldCount;
-        private int BaseYield => _useTutorialYield && _tutorialYieldCount > 0 ? _tutorialYieldCount : _yieldCount;
-        internal int HarvestedAmount => _noHarvestReward ? 0 : _harvestedAmount > 0 ? _harvestedAmount : BaseYield;
+        internal int HarvestedAmount => _noHarvestReward ? 0 : _harvestedAmount > 0 ? _harvestedAmount : _yieldCount;
         internal bool NightOnly => _nightOnly;
-        internal bool HiddenForTutorial => _useTutorialYield && _hideDuringTutorial;
 
         public bool IsCollected { get { return _isCollected; } }
 
@@ -233,11 +230,10 @@ namespace HamPocha.Gameplay
             return Mathf.Max(1, _initialHitPoints - priorHits * ForestCombatRules.PlayerAttack);
         }
 
-        public bool TryHarvest(Inventory inventory, out string message, int playerLevel = 1)
+        public bool TryHarvest(Inventory inventory, int playerLevel = 1)
         {
             if (!IsAvailable || inventory == null)
             {
-                message = "지금은 이 대상을 사용할 수 없습니다.";
                 Debug.LogWarning($"[Gameplay] [frame={Time.frameCount}] 채집 및 보상 지급: 거부. 대상 또는 인벤토리를 사용할 수 없습니다. event=harvest result=rejected reason=target_or_inventory_unavailable target={name}", this);
 
                 return false;
@@ -245,8 +241,6 @@ namespace HamPocha.Gameplay
 
             if (_isMonster && Time.timeAsDouble < _nextMonsterHitTime)
             {
-                message = "아직 다시 공격할 수 없습니다.";
-
                 if (Debug.isDebugBuild)
                     Debug.Log($"[Gameplay] event=hunt result=rejected reason=target_cooldown target={name}", this);
 
@@ -269,8 +263,6 @@ namespace HamPocha.Gameplay
                     ForestFeedbackHud.ShowDamage(transform, damage, player: false);
                 }
 
-                message = MonsterLabel + " 타격 · 남은 체력 " + _hitPoints;
-
                 if (Debug.isDebugBuild)
                 {
                     Debug.Log($"[Gameplay] [frame={Time.frameCount}] 몬스터 공격: 타격. event=hunt result=hit target={name} hp={_hitPoints}", this);
@@ -283,11 +275,7 @@ namespace HamPocha.Gameplay
             int amount = YieldCount;
 
             if (!inventory.TryAdd(_ingredient, amount))
-            {
-                message = "재료를 받을 수 없어요. 재료는 이 자리에 남아요";
-
                 return false;
-            }
 
             if (_isMonster)
                 ForestFeedbackHud.ShowDamage(transform, _hitPoints, player: false);
@@ -295,7 +283,6 @@ namespace HamPocha.Gameplay
             _hitPoints = 0;
             _isCollected = true;
             _harvestedAmount = amount;
-            message = Inventory.GetIngredientName(_ingredient) + " +" + amount + "개 획득";
             ForestFeedbackHud.ShowIngredient(_ingredient, amount);
             Sfx.Play(SfxCue.Harvest);
 

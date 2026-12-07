@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HamPocha.Audio;
 using HamPocha.Data;
+using HamPocha.UI;
 using UnityEngine;
 
 namespace HamPocha.Gameplay
@@ -596,8 +597,34 @@ namespace HamPocha.Gameplay
             }
         }
 
-        internal bool CanDiscardHand => !ProtectsTutorialCarrot
-            || !(State.Hand == Inventory.IngredientKey(IngredientType.Carrot) && IndoorIngredientCount(0) <= 1 || State.Hand == (int)RecipeId.CarrotSoup + 5 && FoodAvailable((int)RecipeId.CarrotSoup) <= 1 && IndoorIngredientCount(0) == 0);
+        internal bool HasStarterSaleStock => HasStarterStock(IngredientType.Carrot, RecipeId.CarrotSoup)
+            || HasStarterStock(IngredientType.Bread, RecipeId.Toast);
+
+        private bool HasStarterStock(IngredientType ingredient, RecipeId menu)
+        {
+            return _inventory.GetCount(ingredient) > 0
+                || IndoorIngredientCount((int)ingredient) > 0
+                || FoodAvailable((int)menu) > 0;
+        }
+
+        internal static bool IsStarterFood(int key) => key == (int)RecipeId.CarrotSoup + 5 || key == (int)RecipeId.Toast + 5;
+
+        private static bool IsStarterIngredient(IngredientType ingredient) => ingredient is IngredientType.Carrot or IngredientType.Bread;
+
+        internal bool CanDiscardHand
+        {
+            get
+            {
+                int hand = State.Hand;
+                bool starterIngredient = Inventory.IsIngredientKey(hand) && IsStarterIngredient(Inventory.KeyIngredient(hand));
+                if (TutorialUi.Current?.ProtectsStarterStock == true && (starterIngredient || IsStarterFood(hand)))
+                    return false;
+
+                return !ProtectsTutorialCarrot
+                    || !(hand == Inventory.IngredientKey(IngredientType.Carrot) && IndoorIngredientCount(0) <= 1
+                        || hand == (int)RecipeId.CarrotSoup + 5 && FoodAvailable((int)RecipeId.CarrotSoup) <= 1 && IndoorIngredientCount(0) == 0);
+            }
+        }
 
         internal bool TryDiscardHand()
         {
@@ -606,7 +633,7 @@ namespace HamPocha.Gameplay
 
             if (!CanDiscardHand)
             {
-                Debug.Log("[Gameplay] event=kitchen_discard result=rejected reason=tutorial_last_carrot_or_soup");
+                Debug.Log("[Gameplay] event=kitchen_discard result=rejected reason=tutorial_stock");
 
                 return false;
             }
@@ -622,7 +649,11 @@ namespace HamPocha.Gameplay
                 if (State.Inside[i].Menu == (int)RecipeId.CarrotSoup && State.Inside[i].Started)
                     return i;
 
-            return 0;
+            for (int i = 0; i < State.Inside.Length; i++)
+                if (State.Inside[i].Menu == (int)RecipeId.CarrotSoup)
+                    return i;
+
+            return -1;
         }
 
         internal int TutorialStoredItem()
@@ -863,6 +894,19 @@ namespace HamPocha.Gameplay
 
             OutdoorRecipe recipe = Skewer(menu);
 
+            if (TutorialUi.Current?.ProtectsStarterStock == true)
+            {
+                foreach (RecipeIngredient item in recipe.Ingredients)
+                {
+                    if (!IsStarterIngredient(item.Ingredient))
+                        continue;
+
+                    message = "첫 영업에서는 당근 수프와 토스트에 쓸 재료예요";
+                    Debug.Log("[Gameplay] event=skewer_queue result=rejected reason=tutorial_stock");
+                    return false;
+                }
+            }
+
             if (!_inventory.TryConsumeFridgeIngredients(recipe.Ingredients))
             {
                 missingIngredients = true;
@@ -994,7 +1038,11 @@ namespace HamPocha.Gameplay
                 return false;
 
             int menu = SelectedIndoorMenu(cook);
-            int ingredient = (int)Inventory.KeyIngredient(State.Hand);
+            IngredientType held = Inventory.KeyIngredient(State.Hand);
+            int ingredient = (int)held;
+
+            if (TutorialUi.Current?.ProtectsStarterStock == true && IsStarterIngredient(held) && !IsStarterFood(menu + 5))
+                return false;
 
             if (ProtectsTutorialCarrot
                 && ingredient == (int)IngredientType.Carrot

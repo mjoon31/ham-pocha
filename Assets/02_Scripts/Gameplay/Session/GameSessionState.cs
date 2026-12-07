@@ -65,7 +65,7 @@ namespace HamPocha.Gameplay
         internal bool CanOpenAtCurrentTime => _worldClock.IsDaytime;
         internal bool HasOpenedBusinessToday => _openedBusinessDay == _worldClock.BusinessDayNumber;
 
-        internal bool ExplorationLeavesBusinessShort(SceneType region) => !HasOpenedBusinessToday && _fatigue.Value - ExplorationCost(region) < BusinessStartCost;
+        internal bool ExplorationLeavesBusinessShort => !HasOpenedBusinessToday && _fatigue.Value - ExplorationEntryCost < BusinessStartCost;
 
         internal string OpeningStatus
         {
@@ -277,7 +277,7 @@ namespace HamPocha.Gameplay
                 return false;
             }
 
-            if (isForest && ExplorationCost(region) > 0 && !_fatigue.CanSpend(ExplorationEntryCost))
+            if (isForest && !_fatigue.CanSpend(ExplorationEntryCost))
             {
                 message = ExplorationFatigueRequirement;
 
@@ -287,30 +287,6 @@ namespace HamPocha.Gameplay
             message = string.Empty;
 
             return true;
-        }
-
-        public ForestRegrowth TutorialRecoveryForest(SceneType region)
-        {
-            CookingStation station = GetComponent<CookingStation>();
-
-            TutorialSaveData tutorial = station != null ? station.Progress.Tutorial : null;
-
-            if (region != SceneType.Forest01
-                || tutorial == null
-                || !tutorial.NeedsFirstGathering
-                || !tutorial.HasStartedFirstGathering)
-                return null;
-
-            foreach (ForestRegrowth forest in FindObjectsOfType<ForestRegrowth>(true))
-                if (forest.GetComponent<SceneRegion>().SceneType == region && forest.CanResumeTutorialVisit)
-                    return forest;
-
-            return null;
-        }
-
-        public int ExplorationCost(SceneType region)
-        {
-            return TutorialRecoveryForest(region) != null ? 0 : ExplorationEntryCost;
         }
 
         public bool TryEnterRegion(SceneType region, out string message)
@@ -331,17 +307,12 @@ namespace HamPocha.Gameplay
                 case SceneType.Forest02:
                 case SceneType.Forest03:
                 case SceneType.Forest04:
-                    int cost = ExplorationCost(region);
-
-                    if (cost > 0 && !_fatigue.TrySpend(cost, "exploration_entry"))
+                    if (!_fatigue.TrySpend(ExplorationEntryCost, "exploration_entry"))
                     {
                         message = ExplorationFatigueRequirement;
 
                         return false;
                     }
-
-                    if (cost == 0)
-                        Debug.Log("[Gameplay] event=forest_entry result=resumed cost=0 reason=tutorial_recovery", this);
 
                     SetActivity(PlayerActivity.Exploration);
                     break;

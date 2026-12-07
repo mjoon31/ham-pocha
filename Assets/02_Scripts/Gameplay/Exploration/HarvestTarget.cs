@@ -40,6 +40,7 @@ namespace HamPocha.Gameplay
         private bool _useTutorialYield;
         private WorldClock _clock;
         private int _dayYield;
+        private int _entryNightYield = -1;
         private int _harvestedAmount;
         private bool _noHarvestReward;
         private double _nextMonsterHitTime;
@@ -130,7 +131,7 @@ namespace HamPocha.Gameplay
 
         public IngredientType Ingredient { get { return _ingredient; } }
 
-        public int YieldCount => _useTutorialYield ? (HiddenForTutorial ? 0 : BaseYield) : _clock != null && _clock.IsDaytime ? _dayYield : _yieldCount;
+        public int YieldCount => _clock != null && _clock.IsDaytime ? _dayYield : _entryNightYield >= 0 ? _entryNightYield : _yieldCount;
         internal int RegularYield => _yieldCount;
         private int BaseYield => _useTutorialYield && _tutorialYieldCount > 0 ? _tutorialYieldCount : _yieldCount;
         internal int HarvestedAmount => _noHarvestReward ? 0 : _harvestedAmount > 0 ? _harvestedAmount : BaseYield;
@@ -143,11 +144,11 @@ namespace HamPocha.Gameplay
         internal int HitPoints => _hitPoints;
         internal int MaxHitPoints => _initialHitPoints;
 
-        public void SetHarvestYield(bool useTutorialYield, WorldClock clock, int dayYield)
+        public void SetHarvestYield(WorldClock clock, int dayYield, int nightYield)
         {
-            _useTutorialYield = useTutorialYield;
             _clock = clock;
             _dayYield = dayYield;
+            _entryNightYield = nightYield;
         }
 
         public bool IsAvailable { get { return !_isCollected && gameObject.activeInHierarchy && YieldCount > 0; } }

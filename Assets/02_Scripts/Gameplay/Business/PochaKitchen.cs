@@ -141,6 +141,10 @@ namespace HamPocha.Gameplay
         private MarketInteractable _market;
         private BoxCollider[] _marketFootprints = System.Array.Empty<BoxCollider>();
         private Transform _fridge;
+        private ApplianceDoor _fridgeDoor;
+        private readonly ApplianceDoor[] _cookerDoors = new ApplianceDoor[3];
+        private readonly GameObject[] _panFood = new GameObject[3];
+        private readonly int[] _panMenu = { -1, -1, -1 };
         private Transform _food;
         private BoxCollider _exitMat;
         private Transform _outdoorRoot;
@@ -486,6 +490,7 @@ namespace HamPocha.Gameplay
             }
 
             RefreshDisplayModels();
+            RefreshPanFood();
 
             if (_interiorReady)
                 UpdateVisitors();
@@ -625,6 +630,14 @@ namespace HamPocha.Gameplay
                 FailInteriorLoad();
 
                 yield break;
+            }
+
+            _fridgeDoor = _fridge.gameObject.AddComponent<ApplianceDoor>();
+            _fridgeDoor.Initialize("RefrigeratorPart1", Vector3.up, -72f);
+            for (int i = 0; i < _cook.Length; i++)
+            {
+                _cookerDoors[i] = _cook[i].gameObject.AddComponent<ApplianceDoor>();
+                _cookerDoors[i].Initialize("GasStovePart1", Vector3.right, 72f);
             }
 
             yield return null;
@@ -2043,6 +2056,10 @@ namespace HamPocha.Gameplay
         {
             ClearTarget();
             _wheel = wheel;
+            if (wheel == Wheel.Fridge)
+                _fridgeDoor?.SetOpen(true);
+            else if (wheel == Wheel.Cook)
+                _cookerDoors[slot]?.SetOpen(true);
             _wheelCook = slot;
             _selected = -1;
             _wheelSize = 7;
@@ -2277,8 +2294,42 @@ namespace HamPocha.Gameplay
             }
 
             bool remaining = HasUnstoredIngredients;
-
             LogAction(remaining ? "deposit_partial" : "deposit", moved > 0);
+        }
+
+        private void RefreshPanFood()
+        {
+            if (!_interiorReady)
+                return;
+
+            for (int i = 0; i < _panFood.Length; i++)
+            {
+                KitchenCook cook = Stock.State.Inside[i];
+                int menu = IsInside && (cook.Started || cook.Ready) ? cook.Menu : -1;
+                if (menu != _panMenu[i])
+                {
+                    _panMenu[i] = menu;
+                    if (_panFood[i] != null)
+                        Destroy(_panFood[i]);
+                    _panFood[i] = null;
+                    GameObject prefab = menu >= 0 ? Stock.Recipe(menu)?.Visual : null;
+                    if (prefab != null)
+                    {
+                        Transform anchor = _cook[i];
+                        _panFood[i] = CreateHeldVisual(prefab, anchor);
+                        _panFood[i].name = "PanFood";
+                        _panFood[i].transform.localScale *= .42f;
+                    }
+                }
+
+                if (_panFood[i] == null)
+                    continue;
+
+                float motion = cook.Ready ? 0f : Mathf.Sin(Time.time * 7f + i);
+                Transform visual = _panFood[i].transform;
+                visual.localPosition = new Vector3(0, .53f + Mathf.Abs(motion) * .065f, 0);
+                visual.localRotation = Quaternion.Euler(0, 0, motion * 7f);
+            }
         }
 
         private void RefreshHandVisual()
@@ -2358,6 +2409,10 @@ namespace HamPocha.Gameplay
             if (!HasWheel)
                 return;
 
+            if (IsFridgeWheel)
+                _fridgeDoor?.SetOpen(false);
+            else if (_wheel == Wheel.Cook)
+                _cookerDoors[_wheelCook]?.SetOpen(false);
             _wheel = Wheel.None;
             _hud.CloseWheel();
             _loader.RefreshKitchenControl();

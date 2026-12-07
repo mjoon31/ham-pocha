@@ -62,7 +62,7 @@ namespace HamPocha.Gameplay
         internal bool ClosedBusinessManually => BusinessState == DailyBusinessState.Closed && _station != null && _station.ClosedManually;
         internal bool CanFinishCurrentBusiness => CurrentActivity == PlayerActivity.Business
             && (BusinessState == DailyBusinessState.Open || BusinessState == DailyBusinessState.LastOrder);
-        internal bool CanOpenAtCurrentTime => _worldClock.Hour >= OpeningHour && _openedBusinessDay != _worldClock.BusinessDayNumber;
+        internal bool CanOpenAtCurrentTime => _worldClock.IsDaytime;
         internal bool HasOpenedBusinessToday => _openedBusinessDay == _worldClock.BusinessDayNumber;
 
         internal bool ExplorationLeavesBusinessShort(SceneType region) => !HasOpenedBusinessToday && _fatigue.Value - ExplorationCost(region) < BusinessStartCost;
@@ -71,11 +71,8 @@ namespace HamPocha.Gameplay
         {
             get
             {
-                if (_openedBusinessDay == _worldClock.BusinessDayNumber || !_worldClock.IsDaytime)
+                if (!_worldClock.IsDaytime)
                     return "오늘 영업 종료";
-
-                if (_worldClock.Hour < OpeningHour)
-                    return "아직 개점 전";
 
                 return "개점 가능";
             }

@@ -144,7 +144,6 @@ namespace HamPocha.Gameplay
         public GrowthSaveData Progress { get { return _growth; } }
 
         public bool SummaryPending { get { return _business.SummaryPending; } }
-
         internal bool ClosedManually => _business.ClosedManually;
 
         public long SummaryGold { get { return _business.SummaryGold; } }

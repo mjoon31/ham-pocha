@@ -773,17 +773,7 @@ namespace HamPocha.Gameplay
         {
             get
             {
-                if (_market == null || _loader.PlayerBody == null || HasWheel)
-                    return false;
-
-                if (IsInside)
-                    return true;
-
-                Vector3 position = _loader.PlayerBody.position;
-
-                position.y = _viewArea.center.y;
-
-                return _viewArea.Contains(position);
+                return _market != null && CanOpenFromCurrentPosition;
             }
         }
 
@@ -824,10 +814,7 @@ namespace HamPocha.Gameplay
 
         public void ToggleView()
         {
-            if (!IsOpen || Sales.SummaryPending || !CanShow || HasWheel)
-                return;
-
-            if (TutorialUi.Current?.BlocksFirstDayExterior == true)
+            if (Sales.SummaryPending || !CanShow || HasWheel)
                 return;
 
             if (IsInside)
@@ -844,12 +831,12 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            Enter();
+            Enter(fromViewButton: true);
         }
 
-        private void Enter()
+        private void Enter(bool fromViewButton = false)
         {
-            if (TutorialUi.Current?.BlockPochaEntrance() == true)
+            if (!fromViewButton && TutorialUi.Current?.BlockPochaEntrance() == true)
                 return;
 
             if (_interiorReady)
@@ -1248,7 +1235,7 @@ namespace HamPocha.Gameplay
         {
             message = null;
 
-            if (!HasUnstoredIngredients)
+            if (!HasUnstoredIngredients || HasOpeningStock() && TutorialUi.Current?.NeedsFirstDayDeposit != true)
                 return false;
 
             message = "수집한 재료를 냉장고에 보관하세요!";
@@ -1328,7 +1315,7 @@ namespace HamPocha.Gameplay
 
             if (!IsOpen)
             {
-                if (HasOpeningStock() && !HasUnstoredIngredients)
+                if (HasOpeningStock())
                     return 6;
 
                 if (Hand >= 0)

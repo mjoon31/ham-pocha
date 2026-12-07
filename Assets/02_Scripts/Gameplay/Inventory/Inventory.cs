@@ -121,6 +121,9 @@ namespace HamPocha.Gameplay
         [SerializeField]
         private int[] _foods = new int[7];
         private readonly long[] _bag = new long[IngredientTypeCount];
+        internal const int BagCapacity = HomePlacement.WarehouseCapacity;
+        private readonly int[] _bagSlots = new int[BagCapacity];
+        private int _bagLayoutVersion = -1;
         private readonly int[] _fridge = new int[IngredientTypeCount];
         private readonly IngredientSlot[] _storedFood = CreateFoodSlots();
 
@@ -147,6 +150,62 @@ namespace HamPocha.Gameplay
         }
 
         public long GetCount(IngredientType ingredient) => _bag[(int)ingredient];
+
+        internal int BagItemAt(int slot)
+        {
+            RefreshBagSlots();
+            return _bagSlots[slot] - 1;
+        }
+
+        internal bool MoveBagItem(int from, int to)
+        {
+            RefreshBagSlots();
+            if (from < 0 || from >= BagCapacity || to < 0 || to >= BagCapacity || from == to || _bagSlots[from] == 0)
+                return false;
+
+            int item = _bagSlots[from];
+            _bagSlots[from] = _bagSlots[to];
+            _bagSlots[to] = item;
+            Version++;
+            Debug.Log($"[Gameplay] event=bag_slots result=moved from={from + 1} to={to + 1}", this);
+            return true;
+        }
+
+        internal void SortBagItems()
+        {
+            Array.Clear(_bagSlots, 0, _bagSlots.Length);
+            _bagLayoutVersion = -1;
+            Version++;
+            RefreshBagSlots();
+            Debug.Log("[Gameplay] event=bag_slots result=sorted", this);
+        }
+
+        private void RefreshBagSlots()
+        {
+            if (_bagLayoutVersion == Version)
+                return;
+
+            int used = 0;
+            for (int slot = 0; slot < _bagSlots.Length; slot++)
+            {
+                int item = _bagSlots[slot] - 1;
+                if (item < 0 || item >= _bag.Length || _bag[item] == 0 || (used & (1 << item)) != 0)
+                    _bagSlots[slot] = 0;
+                else
+                    used |= 1 << item;
+            }
+
+            int empty = 0;
+            for (int item = 0; item < _bag.Length; item++)
+            {
+                if (_bag[item] == 0 || (used & (1 << item)) != 0)
+                    continue;
+                while (_bagSlots[empty] != 0)
+                    empty++;
+                _bagSlots[empty] = item + 1;
+            }
+            _bagLayoutVersion = Version;
+        }
 
         internal void ApplyMailboxBag(long[] bag)
         {
@@ -200,6 +259,24 @@ namespace HamPocha.Gameplay
                 Version++;
 
             return lost;
+        }
+
+        internal int Deposit(IngredientType ingredient, int requested)
+        {
+            int index = (int)ingredient;
+            if (index < 0 || index >= IngredientTypeCount || requested <= 0)
+                return 0;
+
+            int moved = (int)Math.Min(requested, Math.Min(_bag[index], FridgeLimit - _fridge[index]));
+            if (moved == 0)
+                return 0;
+
+            _bag[index] -= moved;
+            _fridge[index] += moved;
+            Version++;
+            Sfx.Play(SfxCue.Store);
+            Debug.Log($"[Gameplay] event=storage_deposit result=completed ingredient={ingredient} moved={moved} fridge={_fridge[index]}", this);
+            return moved;
         }
 
         public int DepositAll()
@@ -467,9 +544,11 @@ namespace HamPocha.Gameplay
 
         public InventorySaveData Capture()
         {
+            RefreshBagSlots();
             var data = new InventorySaveData
             {
                 Bag = (long[])_bag.Clone(),
+                BagSlots = (int[])_bagSlots.Clone(),
                 Fridge = (int[])_fridge.Clone(),
                 Ingredients = new List<IngredientSaveData>(),
                 Storage = new List<IngredientSaveData>(),
@@ -502,6 +581,9 @@ namespace HamPocha.Gameplay
         public void Restore(InventorySaveData data)
         {
             Array.Clear(_bag, 0, _bag.Length);
+            Array.Clear(_bagSlots, 0, _bagSlots.Length);
+            if (data.BagSlots?.Length == BagCapacity)
+                Array.Copy(data.BagSlots, _bagSlots, BagCapacity);
             Array.Clear(_fridge, 0, _fridge.Length);
             Array.Clear(_foods, 0, _foods.Length);
 

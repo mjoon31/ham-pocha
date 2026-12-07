@@ -2184,6 +2184,7 @@ namespace HamPocha.Gameplay
             && CanShow
             && !Sales.SummaryPending
             && _loader.CanUseKitchenWheelInput
+            && !InventoryHud.IsBagOpen
             && TutorialUi.Current?.AllowsKitchenWheelInput != false;
 
         internal void TapWheelSlot(int index)
@@ -2256,6 +2257,26 @@ namespace HamPocha.Gameplay
         public void CancelWheel()
         {
             CloseWheel();
+        }
+
+        internal void DepositIngredient(IngredientType ingredient, int amount)
+        {
+            if (!CanShow || !IsFridgeWheel || Hand >= 0 || TutorialUi.Current?.NeedsFirstDayDeposit == true)
+                return;
+
+            int moved = Inventory.Deposit(ingredient, amount);
+            if (moved <= 0)
+                return;
+
+            Stock.State.LastFridgeIngredient = (int)ingredient + 1;
+            PlayInteractionMotion();
+            LogAction("deposit_selected", true);
+        }
+
+        internal void DepositAllFromBag()
+        {
+            if (CanShow && IsFridgeWheel && Hand < 0 && TutorialUi.Current?.NeedsFirstDayDeposit != true)
+                DepositBag();
         }
 
         private void DepositBag()

@@ -73,6 +73,7 @@ namespace HamPocha.Gameplay
         private const float ViewAreaMargin = .75f;
         private const float CounterAisleEdge = -.75f;
         private const float OrderFacingHalfAngle = 22.5f;
+        private const float CounterOrderHalfAngle = 45f;
         private const double InsideTargetSwitchSeconds = .075d;
         private const float HouseYardBoundaryOffset = 3.15f;
         // 사진의 바닥 격자 기준으로 왼쪽 끝, 두 자리 경계, 오른쪽 끝을 지정한다.
@@ -1114,7 +1115,7 @@ namespace HamPocha.Gameplay
                 float angle = GetFacingAngle(_guestPoints[_nearSlot].position, InsideMotor.FacingPosition, InsideMotor.FacingDirection);
                 Vector3 model = _insideRoom.InverseTransformPoint(InsideMotor.FacingPosition);
 
-                Debug.Log($"[Input] event=pocha_order_target result=selected slot={_nearSlot + 1} angle={angle:F1} half_angle={OrderFacingHalfAngle:F1} model_x={model.x:F3} model_z={model.z:F3}", this);
+                Debug.Log($"[Input] event=pocha_order_target result=selected slot={_nearSlot + 1} angle={angle:F1} base_half_angle={CounterOrderHalfAngle:F1} neighbor_half_angle={OrderFacingHalfAngle:F1} model_x={model.x:F3} model_z={model.z:F3}", this);
             }
             else if (IsInside && _near == Target.None)
                 LogAction("no_target_in_range_or_facing");
@@ -1715,7 +1716,7 @@ namespace HamPocha.Gameplay
             else
                 chosen = _interaction.ChooseInteraction(_targets, pos, facing, out _ambiguous);
 
-            if (IsInside)
+            if (IsInside && (chosen < 0 || _targetUses[chosen].type != Target.Order))
                 chosen = StabilizeInsideTarget(chosen);
 
             if (chosen >= 0)
@@ -1773,6 +1774,8 @@ namespace HamPocha.Gameplay
         {
             int chosen = -1;
             float bestAngle = float.PositiveInfinity;
+            Vector3 floor = _insideRoom.InverseTransformPoint(player);
+            int baseSlot = floor.x < CounterSlotEdges[1] ? 0 : floor.x < CounterSlotEdges[2] ? 1 : 2;
 
             for (int i = 0; i < _targetUses.Count; i++)
             {
@@ -1781,7 +1784,7 @@ namespace HamPocha.Gameplay
 
                 float angle = GetFacingAngle(_targets[i].Position, player, facing);
 
-                if (angle > OrderFacingHalfAngle)
+                if (angle > (_targetUses[i].slot == baseSlot ? CounterOrderHalfAngle : OrderFacingHalfAngle))
                     continue;
 
                 if (angle < bestAngle
@@ -1796,21 +1799,6 @@ namespace HamPocha.Gameplay
 
             if (chosen < 0)
                 return -1;
-
-            // 설비를 더 정면으로 보는 경우 손님 후보가 조리대·보관대 선택을 빼앗지 않는다.
-            for (int i = 0; i < _targetUses.Count; i++)
-            {
-                if (_targetUses[i].type == Target.Order)
-                    continue;
-
-                float angle = GetFacingAngle(_targets[i].Position, player, facing);
-
-                if (angle < bestAngle)
-                {
-                    bestAngle = angle;
-                    chosen = i;
-                }
-            }
 
             return chosen;
         }
@@ -2455,6 +2443,14 @@ namespace HamPocha.Gameplay
                 TryStartVisit(freeSlot);
         }
 
+        private int PendingMenuCount(int menu)
+        {
+            int count = 0;
+            foreach (KitchenOrder order in Stock.State.Orders)
+                if (order.Menu == menu && order.Phase >= 1 && order.Phase <= 3) count++;
+            return count;
+        }
+
         private bool TryStartVisit(int slot)
         {
             int menu = -1;
@@ -2471,9 +2467,13 @@ namespace HamPocha.Gameplay
             else
             {
                 int available = 0;
+                int availableMenus = 0;
 
                 for (int i = 0; i < 7; i++)
-                    if (Stock.CanOffer(i) && Random.Range(0, ++available) == 0)
+                    if (Stock.CanOffer(i)) availableMenus++;
+
+                for (int i = 0; i < 7; i++)
+                    if (Stock.CanOffer(i) && (availableMenus == 1 || PendingMenuCount(i) < 2) && Random.Range(0, ++available) == 0)
                         menu = i;
             }
 

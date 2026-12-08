@@ -577,7 +577,12 @@ namespace HamPocha.Gameplay
 
         public int DepositBag()
         {
-            int moved = _inventory.DepositAll();
+            return DepositBagWithAmounts(null);
+        }
+
+        internal int DepositBagWithAmounts(int[] deposited)
+        {
+            int moved = _inventory.DepositAllWithAmounts(deposited);
 
             if (moved > 0 && State.LastFridgeIngredient == 0)
             {

@@ -174,6 +174,7 @@ namespace HamPocha.Gameplay
         private int _shownHand = -2;
         private GameObject _insideHeldVisual, _outsideHeldVisual;
         private readonly int[] _wheelItems = new int[7];
+        private readonly int[] _depositedIngredients = new int[HamPocha.Gameplay.Inventory.IngredientTypeCount];
         private Wheel _wheel;
         private int _wheelCook;
         private int _wheelSize;
@@ -1215,7 +1216,7 @@ namespace HamPocha.Gameplay
                     if (Hand == -1)
                         OpenWheel(Wheel.Fridge, 0);
                     else
-                        PlayInteractionAndLog(Stock.PutIngredient(), "fridge_return");
+                        ReturnFridgeIngredient();
                     break;
 
                 case Target.Food:
@@ -1254,6 +1255,21 @@ namespace HamPocha.Gameplay
             }
 
             return true;
+        }
+
+        private void ReturnFridgeIngredient()
+        {
+            int hand = Hand;
+            bool stored = Stock.PutIngredient();
+            if (stored)
+            {
+                _fridgeDoor?.OpenBriefly(.48f);
+                System.Array.Clear(_depositedIngredients, 0, _depositedIngredients.Length);
+                _depositedIngredients[(int)HamPocha.Gameplay.Inventory.KeyIngredient(hand)] = 1;
+                _hud.ShowDepositNotice(_depositedIngredients);
+            }
+
+            PlayInteractionAndLog(stored, "fridge_return");
         }
 
         private void InteractWithCooker(int slot)
@@ -2388,12 +2404,13 @@ namespace HamPocha.Gameplay
 
         private bool DepositBag()
         {
-            int moved = Stock.DepositBag();
+            int moved = Stock.DepositBagWithAmounts(_depositedIngredients);
 
             if (moved > 0)
             {
                 PlayInteractionMotion();
                 TutorialUi.Current?.OnFirstDayDeposit();
+                _hud.ShowDepositNotice(_depositedIngredients);
             }
 
             bool remaining = HasUnstoredIngredients;

@@ -316,31 +316,21 @@ namespace HamPocha.Gameplay
             return lost;
         }
 
-        internal int Deposit(IngredientType ingredient, int requested)
+        public int DepositAll()
         {
-            int index = (int)ingredient;
-            if (index < 0 || index >= IngredientTypeCount || requested <= 0)
-                return 0;
-
-            int moved = (int)Math.Min(requested, Math.Min(_bag[index], FridgeLimit - _fridge[index]));
-            if (moved == 0)
-                return 0;
-
-            _bag[index] -= moved;
-            _fridge[index] += moved;
-            Version++;
-            Sfx.Play(SfxCue.Store);
-            Debug.Log($"[Gameplay] event=storage_deposit result=completed ingredient={ingredient} moved={moved} fridge={_fridge[index]}", this);
-            return moved;
+            return DepositAllWithAmounts(null);
         }
 
-        public int DepositAll()
+        internal int DepositAllWithAmounts(int[] deposited)
         {
             int moved = 0;
 
             for (int i = 0; i < IngredientTypeCount; i++)
             {
                 int amount = (int)Math.Min(_bag[i], FridgeLimit - _fridge[i]);
+
+                if (deposited != null)
+                    deposited[i] = amount;
 
                 _fridge[i] += amount;
                 _bag[i] -= amount;

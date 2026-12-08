@@ -97,6 +97,9 @@ namespace HamPocha.Gameplay
         private const float GuestCameraDepth = 2.65f;
         private const float HeldVisualSize = 1.00f;
         private const float VillageGuestSpacing = 1.12f;
+        // 냉장고 본체 메시의 철제 선반 윗면에 맞춘 로컬 좌표다.
+        private static readonly float[] FridgeShelfHeights = { .547f, .692f, .843f };
+        private static readonly float[] FridgeShelfColumns = { .102f, .212f, -.012f, -.129f };
 
         private enum Wheel
         {
@@ -142,11 +145,18 @@ namespace HamPocha.Gameplay
         private MarketInteractable _market;
         private BoxCollider[] _marketFootprints = System.Array.Empty<BoxCollider>();
         private Transform _fridge;
+        private Transform _fridgeShelfMesh;
         private ApplianceDoor _fridgeDoor;
         private readonly ApplianceDoor[] _cookerDoors = new ApplianceDoor[3];
-        private readonly GameObject[] _panFood = new GameObject[3];
-        private readonly int[] _panMenu = { -1, -1, -1 };
+        private readonly IndoorCookingVisual[] _indoorEffects = new IndoorCookingVisual[3];
+        private readonly OutdoorGrillVisual[] _grillEffects = new OutdoorGrillVisual[3];
         private Transform _food;
+        private Bounds _foodSurface;
+        private float _foodSurfaceY;
+        private readonly GameObject[] _shelfModels = new GameObject[5];
+        private readonly int[] _shelfKeys = { -1, -1, -1, -1, -1 };
+        private readonly GameObject[] _fridgeModels = new GameObject[HamPocha.Gameplay.Inventory.IngredientTypeCount];
+        private int _fridgeStockVersion = -1;
         private BoxCollider _exitMat;
         private Transform _outdoorRoot;
         private Transform _counter;
@@ -539,7 +549,9 @@ namespace HamPocha.Gameplay
             }
 
             RefreshDisplayModels();
-            RefreshPanFood();
+            RefreshCookingEffects();
+            if (_interiorReady && IsInside)
+                RefreshIndoorStockModels();
 
             if (_interiorReady)
                 UpdateVisitors();
@@ -582,8 +594,13 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            for (int i = 0; i < 3; i++)
-                _outdoor[i] = _outdoorRoot.Find("OutdoorCooker" + (i + 1));
+            for (int i = 0; i < _outdoor.Length; i++)
+            {
+                Transform cooker = _outdoorRoot.Find("OutdoorCooker" + (i + 1));
+                if (cooker != _outdoor[i])
+                    _grillEffects[i] = cooker == null ? null : new OutdoorGrillVisual(cooker);
+                _outdoor[i] = cooker;
+            }
 
             _counter = _outdoorRoot.Find("OutdoorDisplay");
             BindDisplayModels();
@@ -683,15 +700,22 @@ namespace HamPocha.Gameplay
 
             _fridgeDoor = _fridge.gameObject.AddComponent<ApplianceDoor>();
             _fridgeDoor.Initialize("RefrigeratorPart1", Vector3.up, -72f);
+            _fridgeShelfMesh = _fridge.Find("RefrigeratorLowPolyToon/Model/Refrigerator");
+            if (_fridgeShelfMesh == null)
+                Debug.LogWarning("[Scene] event=fridge_stock_visual result=unavailable reason=missing_shelf_mesh", this);
             for (int i = 0; i < _cook.Length; i++)
             {
                 _cookerDoors[i] = _cook[i].gameObject.AddComponent<ApplianceDoor>();
                 _cookerDoors[i].Initialize("GasStovePart1", Vector3.right, 72f);
+                _indoorEffects[i] = new IndoorCookingVisual(_cook[i], _cookerDoors[i], Sales.Catalog);
             }
 
             yield return null;
 
             _insideRoom = root;
+            BoxCollider shelf = _food.GetComponent<BoxCollider>();
+            _foodSurface = shelf != null ? new Bounds(shelf.center, shelf.size) : new Bounds(Vector3.zero, Vector3.one);
+            _foodSurfaceY = CookingProps.Measure(_food).max.y;
             _insideSpawn = player.position;
             _insideSpawnHeight = player.position.y;
             InsideMotor = _loader.PlayerBody.GetComponent<PlayerMotor>().CreateInteriorMotor(player);
@@ -2154,8 +2178,6 @@ namespace HamPocha.Gameplay
             _wheel = wheel;
             if (wheel == Wheel.Fridge)
                 _fridgeDoor?.SetOpen(true);
-            else if (wheel == Wheel.Cook)
-                _cookerDoors[slot]?.SetOpen(true);
             _wheelCook = slot;
             _selected = -1;
             _wheelSize = 7;
@@ -2393,6 +2415,7 @@ namespace HamPocha.Gameplay
             if (!CanStoreFoodFromBag || !Stock.TryStoreBagFood(item))
                 return false;
 
+            RefreshIndoorStockModels();
             Debug.Log($"[Gameplay] event=pocha_bag_food result=stored_on_shelf item={item}", this);
             return true;
         }
@@ -2418,38 +2441,87 @@ namespace HamPocha.Gameplay
             return moved > 0;
         }
 
-        private void RefreshPanFood()
+        private void RefreshIndoorStockModels()
         {
-            if (!_interiorReady)
-                return;
-
-            for (int i = 0; i < _panFood.Length; i++)
+            for (int slot = 0; slot < _shelfModels.Length; slot++)
             {
-                KitchenCook cook = Stock.State.Inside[i];
-                int menu = IsInside && (cook.Started || cook.Ready) ? cook.Menu : -1;
-                if (menu != _panMenu[i])
-                {
-                    _panMenu[i] = menu;
-                    if (_panFood[i] != null)
-                        Destroy(_panFood[i]);
-                    _panFood[i] = null;
-                    GameObject prefab = menu >= 0 ? Stock.Recipe(menu)?.Visual : null;
-                    if (prefab != null)
-                    {
-                        Transform anchor = _cook[i];
-                        _panFood[i] = CreateHeldVisual(prefab, anchor);
-                        _panFood[i].name = "PanFood";
-                        _panFood[i].transform.localScale *= .42f;
-                    }
-                }
-
-                if (_panFood[i] == null)
+                int key = Stock.StoredItem(slot);
+                if (_shelfKeys[slot] == key)
                     continue;
 
-                float motion = cook.Ready ? 0f : Mathf.Sin(Time.time * 7f + i);
-                Transform visual = _panFood[i].transform;
-                visual.localPosition = new Vector3(0, .53f + Mathf.Abs(motion) * .065f, 0);
-                visual.localRotation = Quaternion.Euler(0, 0, motion * 7f);
+                _shelfKeys[slot] = key;
+                if (_shelfModels[slot] != null)
+                {
+                    _shelfModels[slot].SetActive(false);
+                    Destroy(_shelfModels[slot]);
+                }
+
+                // 세 접시는 뒤에, 두 접시는 그 사이의 앞쪽에 놓는다.
+                float column = slot < 3 ? (slot - 1) * .315f : (slot - 3.5f) * .315f;
+                float row = slot < 3 ? .255f : -.255f;
+                Vector3 position = _food.TransformPoint(_foodSurface.center
+                    + new Vector3(column * _foodSurface.size.x, 0f, row * _foodSurface.size.z));
+                position.y = _foodSurfaceY + .006f;
+                bool food = HamPocha.Gameplay.Inventory.IsFoodKey(key);
+                bool sideways = key == InventoryKey((int)IngredientType.Shrimp) || key == InventoryKey((int)IngredientType.Sausage);
+                float size = food ? .55f : .50f;
+                _shelfModels[slot] = key < 0 ? null : CreateStockModel(key, _food, position, size, "ShelfItem" + (slot + 1), sideways ? 90f : 0f);
+                FitDisplayDepth(_shelfModels[slot], position, _food.rotation, _foodSurface.size.z * _food.lossyScale.z * .48f);
+                if (food)
+                    FoodDisplayShadow.Add(_shelfModels[slot], _foodSurfaceY, key - 5);
+            }
+
+            if (_fridgeShelfMesh == null || _fridgeStockVersion == Inventory.Version)
+                return;
+
+            _fridgeStockVersion = Inventory.Version;
+            for (int i = 0; i < _fridgeModels.Length; i++)
+            {
+                IngredientType ingredient = (IngredientType)i;
+                bool stored = Inventory.GetStorageCount(ingredient) > 0;
+                if (stored && _fridgeModels[i] == null)
+                {
+                    int shelf = i % FridgeShelfHeights.Length;
+                    int column = i / FridgeShelfHeights.Length;
+                    Vector3 position = _fridgeShelfMesh.TransformPoint(new Vector3(FridgeShelfColumns[column], FridgeShelfHeights[shelf], .123f));
+                    _fridgeModels[i] = CreateStockModel(InventoryKey(i), _fridge, position, .22f, "FridgeItem" + (i + 1));
+                }
+
+                if (_fridgeModels[i] != null)
+                    _fridgeModels[i].SetActive(stored);
+            }
+        }
+
+        private GameObject CreateStockModel(int key, Transform parent, Vector3 position, float size, string modelName, float yaw = 0f)
+        {
+            GameObject prefab = ItemVisual(key);
+            if (prefab == null)
+                return null;
+
+            GameObject model = CreateHeldVisual(prefab, _insideRoom);
+            model.name = modelName;
+            model.transform.localScale *= size / HeldVisualSize;
+            model.transform.SetPositionAndRotation(position, parent.rotation * Quaternion.Euler(0f, yaw, 0f));
+            Bounds bounds = CookingProps.Measure(model.transform);
+            model.transform.position += position - new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            model.transform.SetParent(parent, true);
+            return model;
+        }
+
+        private void RefreshCookingEffects()
+        {
+            bool timersAdvance = _clock.CanAdvanceTimers;
+            for (int i = 0; i < _indoorEffects.Length; i++)
+            {
+                bool indoorWheel = _wheel == Wheel.Cook && _wheelCook == i;
+                _indoorEffects[i]?.Refresh(Stock.State.Inside[i], IsInside, indoorWheel, timersAdvance);
+
+                OutdoorCook cook = Stock.State.SkewerCooks[i];
+                int menu = cook.Selection - 1;
+                bool outdoorWheel = _wheel == Wheel.Outdoor && _wheelCook == i;
+                bool canCook = timersAdvance && cook.Started && Stock.IsSkewerUnlocked(menu) && Stock.HasSkewerDisplayRoom(menu);
+                OutdoorRecipe recipe = cook.Started ? Stock.Skewer(menu) : null;
+                _grillEffects[i]?.Refresh(cook, recipe, outdoorWheel, !IsInside, canCook);
             }
         }
 
@@ -2477,17 +2549,7 @@ namespace HamPocha.Gameplay
             if (Hand < 0)
                 return;
 
-            GameObject prefab;
-
-            if (HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
-                prefab = Stock.Recipe(Hand - 5).Visual;
-            else
-            {
-                int ingredient = (int)HamPocha.Gameplay.Inventory.KeyIngredient(Hand);
-                GameObject[] visuals = Sales.Catalog.IngredientVisuals;
-
-                prefab = visuals != null && ingredient < visuals.Length ? visuals[ingredient] : null;
-            }
+            GameObject prefab = ItemVisual(Hand);
 
             if (prefab == null)
             {
@@ -2498,6 +2560,16 @@ namespace HamPocha.Gameplay
 
             _insideHeldVisual = CreateHeldVisual(prefab, _insideHand);
             _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand);
+        }
+
+        private GameObject ItemVisual(int key)
+        {
+            if (HamPocha.Gameplay.Inventory.IsFoodKey(key))
+                return Stock.Recipe(key - 5)?.Visual;
+
+            int ingredient = (int)HamPocha.Gameplay.Inventory.KeyIngredient(key);
+            GameObject[] visuals = Sales.Catalog.IngredientVisuals;
+            return visuals != null && ingredient < visuals.Length ? visuals[ingredient] : null;
         }
 
         internal static GameObject CreateHeldVisual(GameObject prefab, Transform anchor)
@@ -2532,8 +2604,6 @@ namespace HamPocha.Gameplay
 
             if (IsFridgeWheel)
                 _fridgeDoor?.SetOpen(false);
-            else if (_wheel == Wheel.Cook)
-                _cookerDoors[_wheelCook]?.SetOpen(false);
             _wheel = Wheel.None;
             _hud.CloseWheel();
             _loader.RefreshKitchenControl();
@@ -2995,13 +3065,8 @@ namespace HamPocha.Gameplay
             if (_counter == null)
                 return;
 
-            Transform visual = _counter.Find("DisplayVisual");
-            Renderer[] renderers = visual == null ? System.Array.Empty<Renderer>() : visual.GetComponentsInChildren<Renderer>();
-
-            _displaySurface = renderers.Length == 0 ? _counter.position.y + .5f : renderers[0].bounds.max.y;
-
-            foreach (Renderer renderer in renderers)
-                _displaySurface = Mathf.Max(_displaySurface, renderer.bounds.max.y);
+            Renderer grate = _counter.Find("DisplayVisual/GrillTop")?.GetComponent<Renderer>();
+            _displaySurface = grate != null ? grate.bounds.max.y : _counter.position.y + .5f;
         }
 
         private void RefreshDisplayModels()
@@ -3045,51 +3110,34 @@ namespace HamPocha.Gameplay
                 GameObject prefab = IsSkewerItem(key) ? Stock.Skewer(key - SkewerKeyStart)?.Visual : Stock.Recipe(key - 5).Visual;
 
                 _displayModelKeys[i] = key;
-                _displayModels[i] = prefab == null ? null : AddDisplayModel(prefab, i);
+                _displayModels[i] = AddDisplayModel(prefab, i);
+                int atlasItem = IsSkewerItem(key) ? 7 + key - SkewerKeyStart : key - 5;
+                FoodDisplayShadow.Add(_displayModels[i], _displaySurface, atlasItem);
             }
         }
 
         private GameObject AddDisplayModel(GameObject prefab, int slot)
         {
-            GameObject model = Instantiate(prefab, _counter, false);
-
-            model.name = prefab.name;
-            model.transform.rotation = _counter.rotation;
-
-            Vector3 parentScale = _counter.lossyScale;
-
-            model.transform.localScale = Vector3.Scale(model.transform.localScale, new Vector3(1f / parentScale.x, 1f / parentScale.y, 1f / parentScale.z));
-
-            Vector3 target = _counter.position + _counter.forward * ((slot - 2.5f) * .25f);
-
-            target.y = _displaySurface;
-
-            model.transform.position = target;
-
-            Renderer[] renderers = model.GetComponentsInChildren<Renderer>();
-
-            if (renderers.Length == 0)
-                return model;
-
-            Bounds bounds = renderers[0].bounds;
-
-            foreach (Renderer renderer in renderers)
-                bounds.Encapsulate(renderer.bounds);
-
-            float width = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-
-            if (width <= 0f)
-                return model;
-
-            float scale = .23f / width;
-
-            model.transform.localScale *= scale;
-
-            Vector3 baseCenter = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
-
-            model.transform.position += (target - baseCenter) * scale;
-
+            if (prefab == null)
+                return null;
+            const float slotSpacing = .28f;
+            Vector3 target = _counter.position + _counter.forward * ((slot - 2.5f) * slotSpacing);
+            target.y = _displaySurface + .006f;
+            GameObject model = CookingProps.Place(prefab, _counter.parent, target, _counter.rotation, .27f, prefab.name);
+            FitDisplayDepth(model, target, _counter.rotation, slotSpacing - .015f);
+            model.transform.SetParent(_counter, true);
             return model;
+        }
+
+        private static void FitDisplayDepth(GameObject model, Vector3 bottom, Quaternion rotation, float maxDepth)
+        {
+            if (model == null || !CookingProps.TryMeasureFootprint(model.transform, rotation, out Bounds bounds) || bounds.size.z <= maxDepth)
+                return;
+
+            float scale = maxDepth / bounds.size.z;
+            Transform item = model.transform;
+            item.localScale *= scale;
+            item.position += (bottom - item.position) * (1f - scale);
         }
 
         public Vector3 DisplayApproach

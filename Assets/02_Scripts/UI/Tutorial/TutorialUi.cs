@@ -76,7 +76,12 @@ namespace HamPocha.UI
         private GameObject _root;
         private PanelMotion _guide;
         private CanvasGroup _guideGroup;
+        private const float MentorTextWidthRatio = .62f;
         private RectTransform _actionGuide;
+        private RectTransform _mentorPlate;
+        private RectTransform _mentorMascot;
+        private Material _mentorBadgeMaterial;
+        private float _mentorBadgeAspect = 416f / 155f;
         private Text _actionMessage;
         private Text _nextCaption;
         private string _guideCopy = "";
@@ -107,6 +112,8 @@ namespace HamPocha.UI
         private Selectable[] _hudControls;
         private RectTransform _sprintControl;
         private readonly List<Rect> _markerObstacles = new List<Rect>();
+        private readonly List<Rect> _mentorObstacles = new List<Rect>();
+        private readonly List<Renderer> _mentorRenderers = new List<Renderer>();
         private readonly Vector3[] _uiCorners = new Vector3[4];
         private RectTransform _uiTarget;
         private Transform _worldTarget;
@@ -410,6 +417,7 @@ namespace HamPocha.UI
 
             text.font = UiSkin.FontFor(_cookingUi.TutorialFont);
             text.fontSize = 18;
+            text.fontStyle = FontStyle.Normal;
             text.color = Color.white;
             text.alignment = TextAnchor.MiddleCenter;
             text.raycastTarget = false;
@@ -528,26 +536,46 @@ namespace HamPocha.UI
 
         private void BuildActionGuide(RectTransform root, UiSkin skin)
         {
-            _actionGuide = CreateRect("Mentor", root, Vector2.one * .5f, Vector2.zero, new Vector2(276f, 74f));
-            Image face = _actionGuide.gameObject.AddComponent<Image>();
-            UiSkin.SetRoundedArtwork(face, skin?.NoticeShape, 22f);
-            face.color = new Color32(171, 223, 247, 255);
+            _actionGuide = CreateRect("Mentor", root, Vector2.one * .5f, Vector2.zero, Vector2.zero);
+            if (skin?.HappyHamster != null)
+                _mentorMascot = CreateMentorMascot(_actionGuide, skin.HappyHamster);
+
+            // 배경을 햄스터 다음에 그려 얼굴 아랫부분이 카드 뒤에 가려지게 한다.
+            _mentorPlate = CreateRect("MentorBadge", _actionGuide, Vector2.zero, Vector2.zero, Vector2.zero);
+            _mentorPlate.anchorMax = Vector2.one;
+            Image face = _mentorPlate.gameObject.AddComponent<Image>();
+            face.sprite = skin?.LockBadge;
+            face.preserveAspect = true;
             face.raycastTarget = false;
-            if (skin?.LockedHamster != null)
+            if (face.sprite != null)
             {
-                Image icon = HudLayout.Icon("Hamster", _actionGuide, Vector2.zero, Vector2.one * 64f, skin.LockedHamster);
-                icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, .5f);
-                icon.rectTransform.anchoredPosition = new Vector2(43f, 3f);
+                _mentorBadgeAspect = face.sprite.rect.width / face.sprite.rect.height;
+                Shader shader = Resources.Load<Shader>("MentorBadge");
+                if (shader != null)
+                {
+                    _mentorBadgeMaterial = new Material(shader);
+                    _mentorBadgeMaterial.SetFloat("_Blue", 1f);
+                    face.material = _mentorBadgeMaterial;
+                }
+            }
+            else
+            {
+                UiSkin.SetRoundedArtwork(face, skin?.NoticeShape, 22f);
+                face.color = new Color32(116, 170, 236, 255);
             }
 
-            _actionMessage = Label("Action", _actionGuide, Vector2.zero, Vector2.zero, Vector2.zero);
-            _actionMessage.rectTransform.anchorMax = Vector2.one;
-            _actionMessage.rectTransform.offsetMin = new Vector2(76f, 7f);
-            _actionMessage.rectTransform.offsetMax = new Vector2(-14f, -7f);
-            _actionMessage.color = UiSkin.Ink;
-            _actionMessage.fontSize = 28;
-            _actionMessage.alignment = TextAnchor.MiddleCenter;
+            _actionMessage = Label("Action", _mentorPlate, Vector2.one * .5f, Vector2.zero, Vector2.zero);
+            _actionMessage.fontSize = 24;
+            _actionMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _actionMessage.verticalOverflow = VerticalWrapMode.Truncate;
             _actionGuide.gameObject.SetActive(false);
+        }
+
+        private static RectTransform CreateMentorMascot(RectTransform guide, Sprite sprite)
+        {
+            RectTransform mascot = HudLayout.Icon("Hamster", guide, Vector2.zero, Vector2.zero, sprite).rectTransform;
+            mascot.anchorMin = mascot.anchorMax = new Vector2(.5f, 1f);
+            return mascot;
         }
 
         private void AddGuideIcon(RectTransform card, UiSkin skin)
@@ -561,6 +589,26 @@ namespace HamPocha.UI
         }
 
         private bool _actionGuideRequested;
+        private Transform _mentorFocusTarget;
+        private Transform[] _mentorFocusGroup;
+        private Camera _mentorFocusCamera;
+        private RectTransform _mentorGuestBadge;
+        private MentorPointer _mentorHand;
+        private MentorPointer _mentorSecond;
+        private MentorPointer _mentorJoystick;
+        private UnityEngine.Object _mentorAnchorTarget;
+        private Vector2 _mentorAnchorOffset;
+        private Rect _mentorAnchorSafeArea;
+
+        private struct MentorPointer
+        {
+            internal int Frame;
+            internal Rect Bounds;
+            internal float Lift;
+            internal float VerticalTravel;
+
+            internal bool Shown => Frame == Time.frameCount && Bounds.width > 0f;
+        }
 
         private void ShowActionGuide(string copy)
         {
@@ -571,17 +619,38 @@ namespace HamPocha.UI
             if (_actionMessage.text != copy)
             {
                 _actionMessage.text = copy;
-                float width = Mathf.Clamp(_actionMessage.preferredWidth + 98f, 234f, 390f);
-                _actionGuide.sizeDelta = new Vector2(width, 74f);
+                float width = Mathf.Clamp(Mathf.Ceil(_actionMessage.preferredWidth / MentorTextWidthRatio), 224f, 420f);
+                float height = width / _mentorBadgeAspect;
+                float overhang = FitMentorMascot(width);
+                _actionGuide.sizeDelta = new Vector2(width, height + overhang);
+                _mentorPlate.offsetMax = Vector2.down * overhang;
+                _actionMessage.rectTransform.anchoredPosition = Vector2.down * (height * .095f);
+                _actionMessage.rectTransform.sizeDelta = new Vector2(width * MentorTextWidthRatio, height * .49f);
                 Debug.Log($"[UI] event=tutorial_action result=shown round={FirstDayRound}", this);
             }
         }
 
+        private float FitMentorMascot(float badgeWidth)
+        {
+            if (_mentorMascot == null)
+                return 0f;
+
+            float scale = badgeWidth / RegionLockUi.BadgeWidth;
+            float size = RegionLockUi.BadgeMascotSize * scale;
+            _mentorMascot.sizeDelta = Vector2.one * size;
+            _mentorMascot.anchoredPosition = Vector2.down * (size * .5f);
+            return size * .5f + RegionLockUi.BadgeMascotRise * scale;
+        }
+
         private void PositionActionGuide()
         {
+            MentorPointer pointer = _mentorHand.Shown ? _mentorHand : _mentorSecond;
+            if (!pointer.Shown)
+                pointer = _mentorJoystick;
             if (_actionGuide == null || !_actionGuideRequested || _panning || _skipDialog.IsOpen
-                || _cursor == null || !_cursor.gameObject.activeInHierarchy)
+                || _root == null || !_root.activeSelf || !pointer.Shown || IsMentorPanelOpening())
             {
+                _mentorAnchorTarget = null;
                 if (_actionGuide != null)
                     _actionGuide.gameObject.SetActive(false);
 
@@ -591,53 +660,293 @@ namespace HamPocha.UI
             Camera eventCamera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
             Rect safe = Screen.safeArea;
             float scale = _canvas.scaleFactor;
-            Rect hand = ScreenRect(_cursor, eventCamera);
-            RectTransform control = FocusedControl(false);
-            Rect focus = control != null && control.gameObject.activeInHierarchy ? ScreenRect(control, eventCamera) : default;
-            Rect second = _secondCursor != null && _secondCursor.gameObject.activeInHierarchy ? ScreenRect(_secondCursor, eventCamera) : default;
-            Rect joystick = _joystickCursor != null && _joystickCursor.gameObject.activeInHierarchy ? ScreenRect(_joystickCursor, eventCamera) : default;
+            Rect hand = pointer.Bounds;
             Vector2 half = _actionGuide.sizeDelta * (.5f * scale);
             float gap = 10f * scale;
-            Vector2 min = safe.min + half + Vector2.one * gap;
-            Vector2 max = safe.max - half - Vector2.one * gap;
-            Vector2 best = Vector2.zero;
-            int bestCost = int.MaxValue;
-            CollectMarkerObstacles(eventCamera);
+            bool world = TryMentorWorldAnchor(safe, out Vector2 origin);
+            float verticalTravel = world ? 8f * scale : pointer.VerticalTravel;
+            Vector2 sweep = half + Vector2.up * verticalTravel;
+            Vector2 padding = sweep + Vector2.one * gap;
+            Vector2 min = Vector2.Min(safe.min + padding, safe.center);
+            Vector2 max = Vector2.Max(safe.max - padding, safe.center);
 
-            for (int i = 0; i < 4; i++)
+            if (_mentorGuestBadge != null)
             {
-                Vector2 center = new Vector2(Mathf.Clamp(hand.center.x, min.x, max.x), Mathf.Clamp(hand.center.y, min.y, max.y));
-                if (i == 0)
-                    center.x = hand.xMax + gap + half.x;
-                else if (i == 1)
-                    center.x = hand.xMin - gap - half.x;
-                else if (i == 2)
-                    center.y = hand.yMax + gap + half.y;
-                else
-                    center.y = hand.yMin - gap - half.y;
-
-                if (center.x < min.x || center.x > max.x || center.y < min.y || center.y > max.y)
-                    continue;
-
-                Rect card = new Rect(center - half, half * 2f);
-                if (card.Overlaps(second) || card.Overlaps(joystick))
-                    continue;
-
-                int cost = card.Overlaps(focus) ? 4 : 0;
-                if (OverlapsHud(card))
-                    cost++;
-                if (cost >= bestCost)
-                    continue;
-                best = center;
-                bestCost = cost;
-                if (cost == 0)
-                    break;
+                Rect badge = ScreenRect(_mentorGuestBadge, eventCamera);
+                Vector2 corner = new Vector2(badge.xMax + half.x + gap, badge.center.y + sweep.y + gap);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, corner)), pointer.Lift, eventCamera);
+                return;
             }
 
-            bool visible = bestCost < int.MaxValue;
-            _actionGuide.gameObject.SetActive(visible);
-            if (visible)
-                _actionGuide.localPosition = ScreenToLocal((RectTransform)_actionGuide.parent, best, eventCamera);
+            if (world && FirstDayRound == 99 && _region == SceneType.Village && _worldTarget == _homeEntrance?.transform)
+            {
+                Vector2 roof = origin + new Vector2(-136f, 95f) * scale;
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, roof)), (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale, eventCamera);
+                return;
+            }
+
+            if (world && _region == SceneType.Village && _worldTarget == _market?.InteractionPoint
+                && _market.EntryGuidePoint != null)
+            {
+                Vector3 entrance = _mentorFocusCamera.WorldToScreenPoint(_market.EntryGuidePoint.position);
+                if (entrance.z > 0f && safe.Contains(entrance))
+                {
+                    Vector2 center = Vector2.Max(min, Vector2.Min(max, entrance));
+                    ShowMentorAt(center, (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale, eventCamera);
+                    return;
+                }
+            }
+
+            if (_uiTarget != null && _uiTarget == _contentUi?.TutorialTarget(false))
+            {
+                Rect growth = ScreenRect(_uiTarget, eventCamera);
+                RectTransform bagControl = InventoryHud.BagControl;
+                Rect bag = growth;
+                if (bagControl != null && bagControl.gameObject.activeInHierarchy)
+                    bag = ScreenRect(bagControl, eventCamera);
+
+                float left = Mathf.Min(bag.center.x, growth.xMin - half.x - gap);
+                Vector2 aboveBag = new Vector2(left, bag.yMax + sweep.y + gap);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, aboveBag)), pointer.Lift, eventCamera);
+                return;
+            }
+
+            if (_uiTarget != null && _uiTarget == _homePlacement?.TutorialPlaceButton)
+            {
+                Rect place = ScreenRect(_uiTarget, eventCamera);
+                Vector2 beside = new Vector2(place.xMax + half.x + 30f * scale, place.center.y + 27f * scale);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, beside)), pointer.Lift, eventCamera);
+                return;
+            }
+
+            UnityEngine.Object target = world ? _mentorFocusTarget : _uiTarget;
+            if (!world)
+                origin = hand.center;
+            else
+                hand.center = origin - Vector2.up * (70f * scale);
+
+            float lift = world ? (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale : pointer.Lift;
+            if (target != null && target == _mentorAnchorTarget && safe == _mentorAnchorSafeArea)
+            {
+                Vector2 fixedCenter = Vector2.Max(min, Vector2.Min(max, origin + _mentorAnchorOffset));
+                ShowMentorAt(fixedCenter, lift, eventCamera);
+                return;
+            }
+
+            CollectMarkerObstacles(eventCamera);
+            CollectMentorObstacles(eventCamera, gap);
+
+            Vector2 best = hand.center;
+            float bestCost = float.PositiveInfinity;
+            float nearSide = half.x * .55f + hand.width * .15f;
+            float farSide = half.x + hand.width * .5f + gap;
+            float above = sweep.y + hand.height * .5f + gap;
+            bool closing = FirstDayRound is 104 or CloseSalesRound && !_station.SummaryPending;
+            // 빈 방향은 손가락의 왕복 범위를 기준으로 고르고, 카드는 같은 박자에 세로로만 움직인다.
+            for (int i = 0; i < 8; i++)
+            {
+                float side = i < 2 || i >= 6 ? nearSide : farSide;
+                float rise = above;
+                if (i is 4 or 5)
+                    rise = hand.height * .25f + gap;
+                else if (i >= 6)
+                    rise = -above;
+
+                Vector2 desired = hand.center + new Vector2(i % 2 == 0 ? -side : side, rise);
+                float preference = closing && i < 6 ? 2f : i / 2 * .28f;
+                TryMentorPosition(desired, sweep, min, max, hand.center, farSide, preference, ref best, ref bestCost);
+            }
+
+            // 닉네임 창이나 원형 메뉴가 넓으면 위쪽 높이를 유지한 채 창 옆의 빈 공간을 찾는다.
+            float upperY = Mathf.Clamp(hand.center.y + above, min.y, max.y);
+            foreach (Rect obstacle in _mentorObstacles)
+            {
+                if (closing)
+                    break;
+
+                float higher = obstacle.yMax + sweep.y + gap;
+                if (higher > upperY && higher <= max.y)
+                {
+                    TryMentorPosition(new Vector2(hand.center.x - nearSide, higher), sweep, min, max, hand.center, farSide, .13f, ref best, ref bestCost);
+                    TryMentorPosition(new Vector2(hand.center.x + nearSide, higher), sweep, min, max, hand.center, farSide, .13f, ref best, ref bestCost);
+                }
+
+                if (obstacle.yMax <= upperY - sweep.y || obstacle.yMin >= upperY + sweep.y)
+                    continue;
+
+                float left = obstacle.xMin - sweep.x - gap;
+                float right = obstacle.xMax + sweep.x + gap;
+                if (left >= min.x && left < hand.center.x - nearSide)
+                    TryMentorPosition(new Vector2(left, upperY), sweep, min, max, hand.center, farSide, .23f, ref best, ref bestCost);
+                if (right <= max.x && right > hand.center.x + nearSide)
+                    TryMentorPosition(new Vector2(right, upperY), sweep, min, max, hand.center, farSide, .23f, ref best, ref bestCost);
+            }
+
+            _mentorAnchorTarget = target;
+            _mentorAnchorSafeArea = safe;
+            _mentorAnchorOffset = best - origin;
+            ShowMentorAt(best, lift, eventCamera);
+        }
+
+        private bool IsMentorPanelOpening()
+        {
+            PanelMotion panel = _uiTarget != null ? _uiTarget.GetComponentInParent<PanelMotion>() : null;
+            return panel != null && panel.IsOpen && !panel.IsFullyShown;
+        }
+
+        private bool TryMentorWorldAnchor(Rect safe, out Vector2 anchor)
+        {
+            anchor = Vector2.zero;
+            if (_mentorFocusTarget == null || _mentorFocusCamera == null || _firstDayCookingWait)
+                return false;
+
+            Vector3 projected = _mentorFocusCamera.WorldToScreenPoint(GetWaypointCenter(_mentorFocusTarget));
+            anchor = projected;
+            return projected.z > 0f && safe.Contains(anchor);
+        }
+
+        private void ShowMentorAt(Vector2 center, float lift, Camera eventCamera)
+        {
+            Vector2 position = center + Vector2.up * lift;
+            _actionGuide.localPosition = ScreenToLocal((RectTransform)_actionGuide.parent, position, eventCamera);
+            if (!_actionGuide.gameObject.activeSelf)
+                _actionGuide.gameObject.SetActive(true);
+        }
+
+        private void TryMentorPosition(Vector2 desired, Vector2 sweep, Vector2 min, Vector2 max, Vector2 anchor, float distance,
+            float preference, ref Vector2 best, ref float bestCost)
+        {
+            Vector2 center = Vector2.Max(min, Vector2.Min(max, desired));
+            Rect card = new Rect(center - sweep, sweep * 2f);
+            float cost = preference + ((desired - center).magnitude * .35f + (center - anchor).magnitude * .35f) / Mathf.Max(1f, distance);
+            cost += MentorOverlap(card, _mentorObstacles, 6f);
+            cost += MentorOverlap(card, _markerObstacles, .7f);
+            if (cost < bestCost)
+            {
+                best = center;
+                bestCost = cost;
+            }
+        }
+
+        private void CollectMentorObstacles(Camera eventCamera, float gap)
+        {
+            _mentorObstacles.Clear();
+            if (_mentorHand.Shown)
+                _mentorObstacles.Add(_mentorHand.Bounds);
+            if (_mentorSecond.Shown)
+                _mentorObstacles.Add(_mentorSecond.Bounds);
+            if (_mentorJoystick.Shown)
+                _mentorObstacles.Add(_mentorJoystick.Bounds);
+
+            RectTransform nickname = _loader.NeedsHomeNickname ? _villageHud?.TutorialNicknameCard : null;
+            bool notice = _guide.IsOpen && _next.gameObject.activeSelf;
+            AddMentorUiObstacle(nickname, eventCamera);
+            AddMentorUiObstacle(FocusedControl(notice), eventCamera);
+            AddMentorUiObstacle((RectTransform)_skipButton.transform, eventCamera);
+            if (notice)
+                AddMentorUiObstacle(_firstDayNoticeFocus, eventCamera);
+            if (_mentorSecond.Shown)
+                AddMentorUiObstacle(FirstDayRound > 0 ? _firstDaySecond : KitchenConfirmFocus, eventCamera);
+            if (_mentorJoystick.Shown)
+                AddMentorUiObstacle(WheelJoystickTarget(notice), eventCamera);
+
+            PochaKitchen kitchen = PochaKitchen.Current;
+            RectTransform[] slots = kitchen?.TutorialWheelSlots;
+            if (slots != null)
+                foreach (RectTransform slot in slots)
+                    AddMentorUiObstacle(slot, eventCamera);
+            bool inside = kitchen != null && kitchen.IsInside;
+            Camera activeCamera = inside ? kitchen.InteriorCamera : _camera;
+            Rigidbody player = inside ? kitchen.InsideBody : _loader.PlayerBody;
+            if (player != null)
+                AddMentorWorldObstacle(player.transform, activeCamera, gap);
+
+            if (_mentorGuestBadge != null)
+            {
+                // 주문 표시는 손님 머리 위에 있다. 배지와 그 아래 화면 영역을 비운다.
+                Rect badge = ScreenRect(_mentorGuestBadge, eventCamera);
+                _mentorObstacles.Add(badge);
+                float halfWidth = badge.width * .78f;
+                _mentorObstacles.Add(Rect.MinMaxRect(badge.center.x - halfWidth, badge.yMin - badge.height * 1.45f,
+                    badge.center.x + halfWidth, badge.yMin + badge.height * .25f));
+            }
+            else
+            {
+                AddMentorWorldObstacle(_mentorFocusTarget, _mentorFocusCamera, gap);
+            }
+
+            if (_mentorFocusGroup == null)
+                return;
+
+            foreach (Transform target in _mentorFocusGroup)
+                if (target != _mentorFocusTarget)
+                    AddMentorWorldObstacle(target, _mentorFocusCamera, gap);
+        }
+
+        private void AddMentorUiObstacle(RectTransform target, Camera eventCamera)
+        {
+            if (target != null && target.gameObject.activeInHierarchy)
+                _mentorObstacles.Add(ScreenRect(target, eventCamera));
+        }
+
+        private void AddMentorWorldObstacle(Transform target, Camera camera, float gap)
+        {
+            if (target == null || camera == null || !target.gameObject.activeInHierarchy)
+                return;
+
+            target.GetComponentsInChildren(false, _mentorRenderers);
+            Bounds bounds = default;
+            bool found = false;
+            foreach (Renderer renderer in _mentorRenderers)
+            {
+                if (!renderer.enabled || !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)
+                    || renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
+                    continue;
+
+                if (found)
+                    bounds.Encapsulate(renderer.bounds);
+                else
+                    bounds = renderer.bounds;
+                found = true;
+            }
+
+            if (!found && target.TryGetComponent(out Collider collider))
+            {
+                bounds = collider.bounds;
+                found = true;
+            }
+
+            if (!found || camera.WorldToScreenPoint(bounds.center).z <= 0f)
+                return;
+
+            Vector2 min = Vector2.one * float.PositiveInfinity;
+            Vector2 max = Vector2.one * float.NegativeInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+                Vector2 point = camera.WorldToScreenPoint(corner);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+
+            _mentorObstacles.Add(Rect.MinMaxRect(min.x - gap, min.y - gap, max.x + gap, max.y + gap));
+        }
+
+        private static float MentorOverlap(Rect card, List<Rect> obstacles, float priority)
+        {
+            float cost = 0f;
+            foreach (Rect obstacle in obstacles)
+            {
+                if (!card.Overlaps(obstacle))
+                    continue;
+
+                float width = Mathf.Min(card.xMax, obstacle.xMax) - Mathf.Max(card.xMin, obstacle.xMin);
+                float height = Mathf.Min(card.yMax, obstacle.yMax) - Mathf.Max(card.yMin, obstacle.yMin);
+                cost += priority * (.25f + width * height / (card.width * card.height));
+            }
+
+            return cost;
         }
 
         private void AdvanceLegacyGuide()
@@ -2520,6 +2829,9 @@ namespace HamPocha.UI
 
         private void UpdateGuideMarkers()
         {
+            _mentorFocusTarget = null;
+            _mentorFocusGroup = null;
+            _mentorGuestBadge = null;
             if (UpdateForestDiscoveryCamera())
             {
                 HideCursor();
@@ -2596,7 +2908,10 @@ namespace HamPocha.UI
             if (focusGroup == null && _forest != null && focusTarget == _forest.TutorialVisual)
                 focusGroup = _forest.TutorialFocusGroup;
 
-            bool worldFocus = InteractionOutline.ShowTutorial(focusTarget, exhibit ? _exhibitCamera ?? _camera : waypointCamera, dimWorld ? TouchShadeAlpha : 0f, focusGroup);
+            _mentorFocusTarget = focusTarget;
+            _mentorFocusGroup = focusGroup;
+            _mentorFocusCamera = exhibit ? _exhibitCamera ?? _camera : waypointCamera;
+            bool worldFocus = InteractionOutline.ShowTutorial(focusTarget, _mentorFocusCamera, dimWorld ? TouchShadeAlpha : 0f, focusGroup);
 
             _shade.gameObject.SetActive((touch || _mask.gameObject.activeSelf) && (!dimWorld || !worldFocus));
             _shade.color = new Color(0f, 0f, 0f, touch || notice && _firstDayNoticeFocus != null ? TouchShadeAlpha : noticeAlpha);
@@ -2686,7 +3001,10 @@ namespace HamPocha.UI
             if (towardTarget.sqrMagnitude > 1f)
                 aim = towardTarget.normalized;
 
-            ShowCursor(position, aim, WaypointCursorSize, eventCamera);
+            Vector2 margin = Vector2.one * half;
+            near = Vector2.Max(visible.min + margin, Vector2.Min(visible.max - margin, near));
+            far = Vector2.Max(visible.min + margin, Vector2.Min(visible.max - margin, far));
+            ShowCursor(position, aim, WaypointCursorSize, eventCamera, near, far);
         }
 
         private Vector3 GetWaypointCenter(Transform visual)
@@ -2801,9 +3119,9 @@ namespace HamPocha.UI
             Vector2 approach = new Vector2(x, y).normalized;
             // 글자 중앙을 피하면서 손끝은 버튼 안을 향하게 둔다.
             Vector2 aim = screen.center + new Vector2(x * Mathf.Min(screen.width * .22f, reach * .33f), y * Mathf.Min(screen.height * .18f, reach * .14f));
-            Vector2 position = aim + approach * (reach * .33f + Mathf.Lerp(3f, 18f, pulse) * _canvas.scaleFactor);
-
-            ShowCursor(position, -approach, CursorSize, eventCamera, cursor);
+            Vector2 near = aim + approach * (reach * .33f + 3f * _canvas.scaleFactor);
+            Vector2 far = near + approach * (15f * _canvas.scaleFactor);
+            ShowCursor(Vector2.Lerp(near, far, pulse), -approach, CursorSize, eventCamera, near, far, cursor);
         }
 
         internal static float CursorPulse(float time)
@@ -2818,10 +3136,35 @@ namespace HamPocha.UI
             return local;
         }
 
-        private void ShowCursor(Vector2 screen, Vector2 direction, float size, Camera eventCamera, RectTransform cursor = null)
+        private void ShowCursor(Vector2 screen, Vector2 direction, float size, Camera eventCamera, Vector2 near, Vector2 far, RectTransform cursor = null)
         {
             if (cursor == null)
                 cursor = _cursor;
+
+            Vector2 padding = Vector2.one * (size * _canvas.scaleFactor * .71f);
+            Vector2 min = Vector2.Min(near, far);
+            Vector2 max = Vector2.Max(near, far);
+            float verticalTravel = (max.y - min.y) * .5f;
+            float lift = screen.y - (min.y + max.y) * .5f;
+            if (verticalTravel < 1f)
+            {
+                verticalTravel = (max.x - min.x) * .5f;
+                lift = (2f * CursorPulse(Time.unscaledTime) - 1f) * verticalTravel;
+            }
+
+            var marker = new MentorPointer
+            {
+                Frame = Time.frameCount,
+                Bounds = Rect.MinMaxRect(min.x - padding.x, min.y - padding.y, max.x + padding.x, max.y + padding.y),
+                Lift = lift,
+                VerticalTravel = verticalTravel
+            };
+            if (cursor == _cursor)
+                _mentorHand = marker;
+            else if (cursor == _secondCursor)
+                _mentorSecond = marker;
+            else if (cursor == _joystickCursor)
+                _mentorJoystick = marker;
 
             Vector2 dimensions = Vector2.one * size;
 
@@ -2942,10 +3285,11 @@ namespace HamPocha.UI
             Vector2 offset = direction * distance;
             Vector2 towardTarget = targetScreen - (center + offset);
             Vector2 aim = towardTarget.sqrMagnitude > 1f ? towardTarget.normalized : direction;
-            float travel = EdgeTravel * CursorPulse(Time.unscaledTime) * scale;
-            Vector2 position = center + KeepInEdgeBand(offset + aim * travel, innerSpace, direction);
-
-            ShowCursor(position, aim, WaypointCursorSize, eventCamera);
+            Vector2 travel = aim * (EdgeTravel * scale);
+            Vector2 near = center + KeepInEdgeBand(offset, innerSpace, direction);
+            Vector2 far = center + KeepInEdgeBand(offset + travel, innerSpace, direction);
+            Vector2 position = center + KeepInEdgeBand(offset + travel * CursorPulse(Time.unscaledTime), innerSpace, direction);
+            ShowCursor(position, aim, WaypointCursorSize, eventCamera, near, far);
         }
 
         private static Vector2 InnerEdgeSpace(Vector2 visibleSize, Vector2 edgeSpace)
@@ -3023,6 +3367,8 @@ namespace HamPocha.UI
             _buttonFocus?.Dispose();
             _confirmFocus?.Dispose();
             _joystickFocus?.Dispose();
+            if (_mentorBadgeMaterial != null)
+                Destroy(_mentorBadgeMaterial);
 
             if (Current == this)
                 Current = null;

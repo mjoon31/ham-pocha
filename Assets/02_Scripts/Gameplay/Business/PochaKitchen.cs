@@ -202,6 +202,7 @@ namespace HamPocha.Gameplay
         internal RectTransform FirstDayViewControl => _hud?.FirstDayViewControl;
         internal bool IsLockNoticeOpen => _hud != null && _hud.IsLockNoticeOpen;
         internal RectTransform TutorialWheelTarget => HasSelectedTutorialWheelSlot ? _hud?.TutorialSelectedSlot(_selected) : _hud?.TutorialWheelTarget(FirstBusinessWheelItem());
+        internal RectTransform[] TutorialWheelSlots => HasWheel ? _hud?.TutorialWheelSlots : null;
         internal bool HasSelectedTutorialWheelSlot => HasWheel
             && _wheel != Wheel.Display
             && _selected >= 0

@@ -279,15 +279,19 @@ namespace HamPocha.Gameplay
         internal int FirstDayOrderSlot(int phase)
         {
             for (int i = 0; i < Stock.State.Orders.Length; i++)
-                if (Stock.State.Orders[i].Phase == phase && Stock.State.Orders[i].Menu == (int)RecipeId.CarrotSoup)
+                if (IsFirstDayOrder(i, phase))
                     return i;
 
             return -1;
         }
 
+        internal bool IsFirstDayOrder(int slot, int phase) => slot >= 0 && slot < Stock.State.Orders.Length
+            && Stock.State.Orders[slot].Phase == phase && Stock.State.Orders[slot].Menu == (int)RecipeId.CarrotSoup;
+
         internal bool IsBusinessPanelOpen => _hud != null && _hud.IsBusinessPanelOpen;
+        internal RectTransform TutorialDiscardTarget => _hud?.TutorialDiscardTarget;
         internal bool CanConfirmBusinessPanel => !Sales.SummaryPending && (IsOpen
-            ? _session.CanFinishCurrentBusiness && TutorialUi.Current?.WaitsForStarterSellout != true
+            ? _session.CanFinishCurrentBusiness
             : _session.CanOpenAtCurrentTime);
 
         internal bool CanFinishFirstDaySales
@@ -1001,6 +1005,7 @@ namespace HamPocha.Gameplay
             else if (Stock.TryPackCarriedIngredient())
             {
                 packed = true;
+                TutorialUi.Current?.OnFirstDayHandCleared();
             }
 
             // 구버전 저장에서 사용한 별도 손 소지 상태도 같은 가방으로 옮긴다.
@@ -1022,8 +1027,7 @@ namespace HamPocha.Gameplay
             if (!CanShow
                 || HasWheel
                 || Sales.SummaryPending
-                || !_loader.CanUseWorldInteraction
-                || TutorialUi.Current?.BlocksFirstDayBusinessPanel == true)
+                || !_loader.CanUseWorldInteraction)
                 return;
 
             _loader.SetUiOpen(this, true);
@@ -1049,6 +1053,13 @@ namespace HamPocha.Gameplay
             if (_loader.IsMenuPaused || !IsBusinessPanelOpen || !CanConfirmBusinessPanel)
                 return;
 
+            if (IsOpen && TutorialUi.Current?.RejectFirstDayClosing() == true)
+            {
+                _hud.ShowStarterClosingNotice();
+                LogAction("tutorial_close_before_sellout");
+                return;
+            }
+
             CloseBusinessPanel();
             StartOrStop();
         }
@@ -1059,9 +1070,6 @@ namespace HamPocha.Gameplay
                 return;
 
             bool open = IsOpen;
-
-            if (open && !_session.IsClosing && TutorialUi.Current?.RejectFirstDayClosing() == true)
-                return;
 
             if (!open && !_session.CanOpenAtCurrentTime)
             {
@@ -1139,13 +1147,15 @@ namespace HamPocha.Gameplay
 
             if (!Stock.TryDiscardHand())
             {
-                NotifyLocked("첫 조리 실습에 필요한 마지막 당근이나 수프는 남겨주세요", "tutorial_last_carrot", missingIngredients: true);
+                _hud.ShowLockedNotice("첫 영업에 사용할 재료와 음식은 남겨 주세요.", false, false);
+                LogAction("tutorial_discard_protected");
 
                 return;
             }
 
             Sfx.Play(SfxCue.MenuClose);
             PlayInteractionMotion();
+            TutorialUi.Current?.OnFirstDayHandCleared();
             LogAction("discard", true);
         }
 
@@ -2370,7 +2380,13 @@ namespace HamPocha.Gameplay
             if (wheel == Wheel.Fridge && item == DepositSlot)
                 DepositBag();
             else if (wheel == Wheel.Fridge)
-                PlayInteractionAndLog(Stock.TakeIngredient(item), "fridge_pickup");
+            {
+                bool taken = Stock.TakeIngredient(item);
+                if (taken)
+                    TutorialUi.Current?.OnFirstDayFridgePickup(item);
+
+                PlayInteractionAndLog(taken, "fridge_pickup");
+            }
             else if (wheel == Wheel.Food)
                 PlayInteractionAndLog(Stock.TakeStoredItem(index), "shelf_pickup");
             else

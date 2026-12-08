@@ -631,7 +631,8 @@ namespace HamPocha.Gameplay
             {
                 int hand = State.Hand;
                 bool starterIngredient = Inventory.IsIngredientKey(hand) && IsStarterIngredient(Inventory.KeyIngredient(hand));
-                if (TutorialUi.Current?.ProtectsStarterStock == true && (starterIngredient || IsStarterFood(hand)))
+                if (TutorialUi.Current?.ProtectsStarterStock == true && (starterIngredient || IsStarterFood(hand))
+                    && TutorialUi.Current.AllowsFirstDayDiscard(hand) == false)
                     return false;
 
                 return !ProtectsTutorialCarrot
@@ -677,7 +678,7 @@ namespace HamPocha.Gameplay
             if (soup >= 0)
                 return soup;
 
-            if (_inventory.GetStorageCount(IngredientType.Carrot) == 0)
+            if (_sales.Progress.Tutorial?.StartsInPocha == true || _inventory.GetStorageCount(IngredientType.Carrot) == 0)
                 return System.Array.IndexOf(State.Food, (int)IngredientType.Carrot + 7);
 
             return -1;

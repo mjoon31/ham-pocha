@@ -44,11 +44,9 @@ namespace HamPocha.UI
             MarketTravel,
             WrongDelivery,
             SleepTooEarly,
-            FirstDayClosing,
             SleepReturn,
             VillageDeparture,
-            ForestDeparture,
-            NoonOpening
+            ForestDeparture
         }
 
         private static readonly string FirstForestName = ForestEntryUi.ForestEntryTitle(SceneType.Forest01);
@@ -979,6 +977,8 @@ namespace HamPocha.UI
                 case 19: copy = "메뉴 강화하기"; break;
                 default: copy = ""; break;
             }
+            if (_uiTarget == null)
+                copy = PochaApproachCopy(PochaKitchen.Current, _worldTarget) ?? copy;
             ShowActionGuide(copy);
         }
 
@@ -1380,7 +1380,6 @@ namespace HamPocha.UI
             if (round > 0)
             {
                 navigation |= round is 11 or 12 or 13 or 15 or 16 or 17 or 31 or 32 or 33 or 34 or 35 or 36 or 37 or 56 or 98 or 99 or 100;
-                navigation |= round == OpeningWaitRound && _clock.Hour >= WorldClock.OpeningHour;
                 navigation |= round is >= 38 and <= 89 && PochaKitchen.Current?.IsInside == false;
             }
             else
@@ -1453,15 +1452,6 @@ namespace HamPocha.UI
                 if (departure == 9 && !State.ForestDepartureReminderSeen)
                     return InterruptNotice.ForestDeparture;
             }
-
-            bool away = _loader.CurrentScene == SceneType.Home || SceneLoadManager.IsForest(_loader.CurrentScene);
-
-            if (away
-                && _session.BusinessSequence == 0
-                && _clock.Hour >= WorldClock.OpeningHour
-                && _clock.Hour < WorldClock.SunsetHour
-                && !State.NoonOpeningReminderSeen)
-                return InterruptNotice.NoonOpening;
 
             return InterruptNotice.None;
         }
@@ -2034,10 +2024,7 @@ namespace HamPocha.UI
                     State.VillageDepartureReminderSeen = true;
                 else if (notice == InterruptNotice.ForestDeparture)
                     State.ForestDepartureReminderSeen = true;
-                else if (notice == InterruptNotice.NoonOpening)
-                    State.NoonOpeningReminderSeen = true;
-
-                if (notice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture or InterruptNotice.NoonOpening)
+                if (notice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
                     SaveProgress();
 
                 return;
@@ -2067,10 +2054,6 @@ namespace HamPocha.UI
                     copy = "숲으로 먼저 이동해주세요";
                     break;
 
-                case InterruptNotice.NoonOpening:
-                    copy = "12시부터 포차 개점이 가능해요!\n포차로 돌아갈 준비를 해주세요";
-                    break;
-
                 case InterruptNotice.ForestTravel:
                     copy = ForestTravelCopy;
                     break;
@@ -2083,9 +2066,6 @@ namespace HamPocha.UI
                     copy = "오배송을 했어요. 투입한 재료를 잃고 정산을 받지 못해요.";
                     break;
 
-                case InterruptNotice.FirstDayClosing:
-                    copy = "첫 영업은 자정까지 이어가 보세요!";
-                    break;
 
                 case InterruptNotice.SleepReturn:
                     copy = HomeTravelCopy;
@@ -2096,7 +2076,7 @@ namespace HamPocha.UI
                     break;
             }
 
-            if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture or InterruptNotice.NoonOpening)
+            if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
             {
                 _worldTarget = null;
                 _uiTarget = null;
@@ -2433,10 +2413,7 @@ namespace HamPocha.UI
                 if (_interruptNotice == InterruptNotice.ForestDeparture)
                     State.ForestDepartureReminderSeen = true;
 
-                if (_interruptNotice == InterruptNotice.NoonOpening)
-                    State.NoonOpeningReminderSeen = true;
-
-                if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture or InterruptNotice.NoonOpening)
+                if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
                     SaveProgress();
 
                 Debug.Log($"[UI] event=tutorial_interrupt result=confirmed notice={_interruptNotice}", this);
@@ -2918,9 +2895,20 @@ namespace HamPocha.UI
             _buttonFocus.Show(visualControl, visualControl != null ? ScreenRect(visualControl, eventCamera) : default);
             ShowWheelJoystickFocus(WheelJoystickTarget(notice), eventCamera);
 
-            RectTransform confirm = FirstDayRound > 0 ? _firstDaySecond : touch ? KitchenConfirmFocus : null;
+            bool showGuestHand = FirstDayRound == FirstGuestOrderRound && visual != null;
+            if (showGuestHand && PochaKitchen.Current is PochaKitchen orderKitchen)
+            {
+                RectTransform badge = orderKitchen.FirstDayOrderBadge(_firstDayOrderGuestSlot);
+                if (badge != null && badge.gameObject.activeInHierarchy)
+                    _mentorGuestBadge = badge;
+            }
 
+            RectTransform confirm = FirstDayRound > 0 ? _firstDaySecond : touch ? KitchenConfirmFocus : null;
             _confirmFocus.Show(confirm, confirm != null ? ScreenRect(confirm, eventCamera) : default);
+
+            // 손님을 가리키되 접수 버튼의 손가락도 함께 표시한다.
+            if (showGuestHand)
+                confirm = touchTarget;
 
             bool showSecond = _secondCursor != null && confirm != null && confirm.gameObject.activeInHierarchy;
 
@@ -2930,7 +2918,13 @@ namespace HamPocha.UI
             if (showSecond)
                 ShowTouchFocus(confirm, eventCamera, _secondCursor);
 
-            if (touch || visualControl != null && (GuidesFirstDayButtonDuringNotice || showSecond))
+            if (_mentorGuestBadge != null)
+            {
+                ShowTouchFocus(_mentorGuestBadge, eventCamera);
+                return;
+            }
+
+            if (!showGuestHand && (touch || visualControl != null && (GuidesFirstDayButtonDuringNotice || showSecond)))
             {
                 ShowTouchFocus(visualControl, eventCamera);
 
@@ -3072,7 +3066,8 @@ namespace HamPocha.UI
 
         private RectTransform WheelJoystickTarget(bool notice)
         {
-            if (notice || _panning || _mask.BlockAll || PochaKitchen.Current?.HasIndoorSlotWheel != true)
+            if (notice || _panning || _mask.BlockAll || PochaKitchen.Current?.HasIndoorSlotWheel != true
+                || (FirstDayRound > 0 ? !_firstDayJoystick : !IsGuidedKitchenWheel))
                 return null;
 
             RectTransform joystick = _input.TutorialJoystick;

@@ -1097,7 +1097,10 @@ namespace HamPocha.Gameplay
             if (success)
             {
                 if (open)
+                {
                     CloseOrders();
+                    Sales.ConfirmSummary(playSound: false);
+                }
                 else
                 {
                     _wasOpen = true;

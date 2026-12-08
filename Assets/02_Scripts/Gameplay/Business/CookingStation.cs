@@ -896,7 +896,7 @@ namespace HamPocha.Gameplay
                 AssignStoredFood();
         }
 
-        private bool HasPanelSales => SummaryPending || _session.HasOpenedBusinessToday;
+        private bool HasPanelSales => SummaryPending || _session.CurrentActivity == PlayerActivity.Business;
         internal int TodayServedCount => SummaryPending ? _business.SummaryServed : HasPanelSales ? ServedCount : 0;
         internal long TodaySalesGold => SummaryPending ? _business.SummaryGold : HasPanelSales ? _business.DailyGold : 0;
         internal int PanelMissedCount => SummaryPending ? _business.SummaryMissed : HasPanelSales ? MissedCount : 0;
@@ -1030,7 +1030,7 @@ namespace HamPocha.Gameplay
             Debug.Log($"[Gameplay] event=business_summary result=completed sequence={_statisticsDay} stored={stored} discarded={discarded}", this);
         }
 
-        public void ConfirmSummary()
+        public void ConfirmSummary(bool playSound = true)
         {
             if (!SummaryPending)
                 return;
@@ -1043,7 +1043,8 @@ namespace HamPocha.Gameplay
             if (save != null && save.IsReady)
                 save.RequestSave();
 
-            Sfx.Play(SfxCue.MenuClose);
+            if (playSound)
+                Sfx.Play(SfxCue.MenuClose);
             Debug.Log($"[UI] frame={Time.frameCount} event=business_summary result=confirmed day={_business.LastSummaryDay}", this);
         }
 

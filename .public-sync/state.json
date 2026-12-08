@@ -93,7 +93,8 @@
     "62eedd13-0361-4492-9cba-1fcec97694c6",
     "f5d28a07-5b0a-4712-a217-1ca8b63e7f43",
     "5c06541f-e834-4bc0-a4a2-54ccd8ba74f8",
-    "8ec415e7-07ec-42e3-aba3-a87862fc1f15"
+    "8ec415e7-07ec-42e3-aba3-a87862fc1f15",
+    "24dde6e4-9f24-4f0c-8b09-4362dbc25fc5"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -233,7 +234,7 @@
     "Assets/02_Scripts/Gameplay/Exploration/HarvestTarget.cs": "b2fb7ca63020a6518a6ca739bc58900b6daf2be9",
     "Assets/02_Scripts/Gameplay/Inventory/Inventory.cs": "10f4d3f96b43653d4dbbd629d8cc0420b2200fbb",
     "Assets/02_Scripts/Gameplay/Session/GameSessionState.cs": "28ddb6cd0e71cdb24e86464e13ee6be42048af9e",
-    "Assets/02_Scripts/UI/Tutorial/TutorialUi.cs": "9d8df07b5fdca5180e5fc90376ca3e76f73665ae",
+    "Assets/02_Scripts/UI/Tutorial/TutorialUi.cs": "4553906b6a673168c75017e7bf2230ab5928e838",
     "Docs/Architecture/Tutorial_Flow.md": "1729ccf5f6652cb231d77349f038e12bba1c0ea3",
     "Docs/Issue_Records/Records/IR-20261117-004_business-rework.md": "637c10d023f9c9831d295c700f04a012d463df7e",
     "Docs/Test/Logs/2026-11-16_tutorial.md": "10448e40b466ac4323bb7a0a0fa20401df2f8db4",

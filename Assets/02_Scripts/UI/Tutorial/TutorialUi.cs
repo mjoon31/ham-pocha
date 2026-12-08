@@ -1183,7 +1183,9 @@ namespace HamPocha.UI
                 Vector3 anchor = skipControl.parent.InverseTransformPoint(skipControl.position) - (Vector3)skipControl.anchoredPosition;
                 float scale = growthControl.lossyScale.x / skipControl.parent.lossyScale.x;
 
-                skipControl.anchoredPosition = (Vector2)(position - anchor) - Vector2.right * (growthControl.rect.width * scale * .5f + skipControl.rect.width * .5f + 12f);
+                Vector2 skipPosition = (Vector2)(position - anchor) - Vector2.right * (growthControl.rect.width * scale * .5f + skipControl.rect.width * .5f + 12f);
+                if (!skipControl.anchoredPosition.Equals(skipPosition))
+                    skipControl.anchoredPosition = skipPosition;
             }
 
             if (_skipDialog.IsOpen)

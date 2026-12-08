@@ -1086,7 +1086,7 @@ namespace HamPocha.Gameplay
 
             if (Hand < 0)
             {
-                FindTarget();
+                FindTarget(recoverCooker: IsInside);
 
                 bool recovered = false;
 
@@ -1744,7 +1744,7 @@ namespace HamPocha.Gameplay
 
         internal float GuestBadgeScale => IsInside || _insideCamera == null || _villageCamera == null ? 1f : _insideCamera.orthographicSize / (_villageCamera.orthographicSize * InteriorGuestScale);
 
-        private void FindTarget()
+        private void FindTarget(bool recoverCooker = false)
         {
             _targets.Clear();
             _targetUses.Clear();
@@ -1763,15 +1763,18 @@ namespace HamPocha.Gameplay
 
             if (IsInside)
             {
-                Consider(_fridge, pos, Target.Fridge, 0, StorageRange);
-                Consider(_food, pos, Target.Food, 0, StorageRange);
+                if (!recoverCooker)
+                {
+                    Consider(_fridge, pos, Target.Fridge, 0, StorageRange);
+                    Consider(_food, pos, Target.Food, 0, StorageRange);
+                }
 
                 for (int i = 0; i < 3; i++)
                 {
-                    if (CanInteractWithCooker(i))
+                    if (recoverCooker ? Stock.CanRecoverIngredient(i) : CanInteractWithCooker(i))
                         ConsiderCooker(i, pos);
 
-                    if (CanInteractWithOrder(i))
+                    if (!recoverCooker && CanInteractWithOrder(i))
                         ConsiderOrder(i, pos, facingPosition, facing);
                 }
             }
@@ -1793,7 +1796,7 @@ namespace HamPocha.Gameplay
             else
                 chosen = _interaction.ChooseInteraction(_targets, pos, facing, out _ambiguous);
 
-            if (IsInside && (chosen < 0 || _targetUses[chosen].type != Target.Order))
+            if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
                 chosen = StabilizeInsideTarget(chosen);
 
             if (chosen >= 0)

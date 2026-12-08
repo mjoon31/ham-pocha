@@ -347,7 +347,7 @@ namespace HamPocha.Gameplay
 
             KitchenCook cook = State.Inside[slot];
 
-            if (cook.Started)
+            if (cook.Ready)
                 return false;
 
             foreach (int count in cook.Ingredients)
@@ -369,11 +369,14 @@ namespace HamPocha.Gameplay
             int last = cook.IngredientOrder.Count - 1;
             int ingredient = cook.IngredientOrder[last];
 
+            bool canceled = cook.Started;
+            cook.Started = false;
+            cook.Remaining = 0f;
             cook.Ingredients[ingredient]--;
             cook.IngredientOrder.RemoveAt(last);
             State.Hand = Inventory.IngredientKey((IngredientType)ingredient);
 
-            Debug.Log($"[Gameplay] event=kitchen_ingredient_recover result=completed slot={slot + 1} ingredient={(IngredientType)ingredient}");
+            Debug.Log($"[Gameplay] event=kitchen_ingredient_recover result=completed slot={slot + 1} ingredient={(IngredientType)ingredient} canceled={canceled}");
 
             return true;
         }

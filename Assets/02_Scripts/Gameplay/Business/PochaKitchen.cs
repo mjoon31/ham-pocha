@@ -1639,10 +1639,8 @@ namespace HamPocha.Gameplay
 
                 anchor = IsInside ? _cook[index] : _outdoor[index];
             }
-            else if (index == 6)
-                anchor = IsInside ? _fridge : OutdoorUnlocked ? _counter : null;
             else
-                anchor = IsInside ? _food : null;
+                anchor = IsInside ? _fridge : null;
 
             if (anchor == null)
                 return false;
@@ -1655,29 +1653,15 @@ namespace HamPocha.Gameplay
 
             screen = camera.WorldToViewportPoint(point);
 
-            return screen.z > 0 && screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1;
+            // 야외 화로 배지는 화면 끝에서도 설비와 같은 위치에서 잘린다.
+            return screen.z > 0 && ((!IsInside && index < 3)
+                || (screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1));
         }
 
         internal int EquipmentBadgeItem(int index)
         {
-            if (index == 6 && IsInside)
-                return Stock.State.LastFridgeIngredient > 0 ? InventoryKey(Stock.State.LastFridgeIngredient - 1) : -1;
-
-            if (index == 7)
-                return Stock.LatestStoredItem();
-
             if (index == 6)
-            {
-                int dish = Stock.LatestDisplayDish();
-
-                if (dish < 0)
-                    return -1;
-
-                if (dish < OutdoorMenu.RecipeCount)
-                    return SkewerKeyStart + dish;
-
-                return dish - OutdoorMenu.RecipeCount + 5;
-            }
+                return IsInside && Stock.State.LastFridgeIngredient > 0 ? InventoryKey(Stock.State.LastFridgeIngredient - 1) : -1;
 
             KitchenCook cook = IsInside ? Stock.State.Inside[index] : Stock.State.Outside[index];
 
@@ -2242,7 +2226,11 @@ namespace HamPocha.Gameplay
             else if (wheel == Wheel.Outdoor && Stock.State.SkewerCooks[slot].Selection > 0)
                 remembered = SkewerKeyStart + Stock.State.SkewerCooks[slot].Selection - 1;
             else if (wheel == Wheel.Display)
-                remembered = EquipmentBadgeItem(6);
+            {
+                int dish = Stock.LatestDisplayDish();
+                if (dish >= 0)
+                    remembered = dish < OutdoorMenu.RecipeCount ? SkewerKeyStart + dish : dish - OutdoorMenu.RecipeCount + 5;
+            }
 
             for (int i = 0; i < _wheelSize; i++)
             {

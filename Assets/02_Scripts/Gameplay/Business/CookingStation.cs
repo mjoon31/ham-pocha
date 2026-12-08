@@ -81,6 +81,16 @@ namespace HamPocha.Gameplay
 
         public bool HasCarriedFood { get { return _hasFoodSelection; } }
 
+        internal bool TryPackLegacyCarriedFood(out int item)
+        {
+            item = (int)_selectedFood + 5;
+            if (!HasCarriedFood || !_inventory.TryPackFood(item))
+                return false;
+
+            _hasFoodSelection = false;
+            return true;
+        }
+
         public RecipeId CarriedFood { get { return _selectedFood; } }
 
         public int TakeawayCapacity { get { return _growth.Markets[1] ? 4 : 3; } }

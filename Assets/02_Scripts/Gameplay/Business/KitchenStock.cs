@@ -133,6 +133,11 @@ namespace HamPocha.Gameplay
             return Growth.IsSkewerUnlocked(_sales.Catalog, _sales.Progress, menu);
         }
 
+        internal bool HasSkewerDisplayRoom(int menu)
+        {
+            return menu >= 0 && menu < State.SkewerDisplay.Length && State.SkewerDisplay[menu] < OutdoorDisplayLimit;
+        }
+
         public int FirstLegacyDisplay()
         {
             for (int i = 0; i < State.Display.Length; i++)
@@ -603,6 +608,7 @@ namespace HamPocha.Gameplay
         private bool HasStarterStock(IngredientType ingredient, RecipeId menu)
         {
             return _inventory.GetCount(ingredient) > 0
+                || _inventory.GetBagFoodCount(menu) > 0
                 || IndoorIngredientCount((int)ingredient) > 0
                 || FoodAvailable((int)menu) > 0;
         }
@@ -765,21 +771,55 @@ namespace HamPocha.Gameplay
             return true;
         }
 
+        internal bool TryPackCarriedFood(out int item)
+        {
+            item = State.Hand;
+            if (!Inventory.IsFoodKey(item) || !_inventory.TryPackFood(item))
+                return false;
+
+            State.Hand = -1;
+            return true;
+        }
+
+        internal bool TryPackCarriedIngredient()
+        {
+            if (!Inventory.IsIngredientKey(State.Hand) || !_inventory.TryAdd(Inventory.KeyIngredient(State.Hand), 1))
+                return false;
+
+            State.Hand = -1;
+            return true;
+        }
+
+        private int EmptyFoodSlot => Array.IndexOf(State.Food, -1);
+
+        internal bool HasFoodStorageSpace => EmptyFoodSlot >= 0;
+
+        internal bool TryStoreBagFood(int key)
+        {
+            int slot = EmptyFoodSlot;
+            if (slot < 0 || !Inventory.IsFoodKey(key) || !_inventory.TryUnpackFood(key))
+                return false;
+
+            StoreItem(slot, key);
+            Sfx.Play(SfxCue.Store);
+            return true;
+        }
+
         private bool TryStoreItem(int key)
         {
-            for (int i = 0; i < State.Food.Length; i++)
-            {
-                if (State.Food[i] >= 0)
-                    continue;
+            int slot = EmptyFoodSlot;
+            if (slot < 0)
+                return false;
 
-                State.Food[i] = Inventory.IsIngredientKey(key) ? (int)Inventory.KeyIngredient(key) + 7 : key - 5;
-                State.FoodStorageOrder.Add(i);
-                State.LastFoodItem = key + 1;
+            StoreItem(slot, key);
+            return true;
+        }
 
-                return true;
-            }
-
-            return false;
+        private void StoreItem(int slot, int key)
+        {
+            State.Food[slot] = Inventory.IsIngredientKey(key) ? (int)Inventory.KeyIngredient(key) + 7 : key - 5;
+            State.FoodStorageOrder.Add(slot);
+            State.LastFoodItem = key + 1;
         }
 
         internal void SettleIndoorFood(out int stored, out int discarded)
@@ -885,7 +925,7 @@ namespace HamPocha.Gameplay
                 return false;
             }
 
-            if (State.SkewerDisplay[menu] >= OutdoorDisplayLimit)
+            if (!HasSkewerDisplayRoom(menu))
             {
                 message = "진열대가 가득 찼어요";
 
@@ -1153,7 +1193,7 @@ namespace HamPocha.Gameplay
             if (!cook.Started || !IsSkewerUnlocked(menu))
                 return;
 
-            if (State.SkewerDisplay[menu] >= OutdoorDisplayLimit)
+            if (!HasSkewerDisplayRoom(menu))
             {
                 LogOutdoorWait(slot, menu, 1, "display_full");
 

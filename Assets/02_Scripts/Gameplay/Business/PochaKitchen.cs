@@ -421,6 +421,8 @@ namespace HamPocha.Gameplay
 
             if (IsInside)
                 SetView(false);
+            else if (_loader.CurrentScene == SceneType.Village && PackExitFood())
+                SavePackedFood();
 
             foreach (Transform guest in _visitors)
                 if (guest != null)
@@ -449,6 +451,13 @@ namespace HamPocha.Gameplay
             ClearTarget();
             Stock.Restore(data);
             _restoreView = Stock.State.InteriorView;
+            if (!_restoreView && !IsInside)
+            {
+                if (Stock.TryPackCarriedFood(out int item))
+                    Debug.Log($"[Gameplay] event=pocha_bag_food result=recovered_outside item={item}", this);
+                else
+                    Stock.TryPackCarriedIngredient();
+            }
             RestoreInsidePosition();
         }
 
@@ -924,6 +933,7 @@ namespace HamPocha.Gameplay
         private void SetView(bool inside, bool playSound = false)
         {
             bool changed = IsInside != inside;
+            bool packed = changed && !inside && PackExitFood();
 
             if (changed)
                 ClearTarget();
@@ -945,12 +955,40 @@ namespace HamPocha.Gameplay
 
                 UpdateVisitors();
                 _loader.RefreshKitchenControl();
+                if (packed)
+                    SavePackedFood();
 
                 if (playSound && changed)
                     Sfx.Play(SfxCue.ViewSwitch);
 
                 Debug.Log($"[Scene] event=pocha_view result=switched inside={inside}", this);
             }
+        }
+
+        private bool PackExitFood()
+        {
+            bool packed = Stock.TryPackCarriedFood(out int item);
+            if (packed)
+                Debug.Log($"[Gameplay] event=pocha_bag_food result=packed item={item}", this);
+            else if (HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
+                LogAction("bag_food_limit");
+            else if (Stock.TryPackCarriedIngredient())
+            {
+                packed = true;
+            }
+
+            // 구버전 저장에서 사용한 별도 손 소지 상태도 같은 가방으로 옮긴다.
+            if (!Sales.TryPackLegacyCarriedFood(out int legacy))
+                return packed;
+
+            Debug.Log($"[Gameplay] event=pocha_bag_food result=packed_legacy item={legacy}", this);
+            return true;
+        }
+
+        private void SavePackedFood()
+        {
+            RefreshHandVisual();
+            _loader.GetComponent<GameSave>()?.RequestSave();
         }
 
         internal void OpenBusinessPanel()
@@ -2302,27 +2340,50 @@ namespace HamPocha.Gameplay
             CloseWheel();
         }
 
-        internal void DepositIngredient(IngredientType ingredient, int amount)
+        private bool CanUseKitchenBag => CanDrawHud && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen
+            && TutorialUi.Current?.NeedsFirstDayDeposit != true;
+
+        internal bool CanDepositFromBag => IsInside && CanUseKitchenBag;
+
+        internal bool CanUnpackBagItem(int item) => CanUseKitchenBag && Hand < 0 && !Sales.HasCarriedFood
+            && (HamPocha.Gameplay.Inventory.IsFoodKey(item) || IsInside && HamPocha.Gameplay.Inventory.IsIngredientKey(item));
+
+        internal bool CanStoreFoodFromBag => CanDepositFromBag && Stock.HasFoodStorageSpace;
+
+        internal bool UnpackBagItem(int item)
         {
-            if (!CanShow || !IsFridgeWheel || Hand >= 0 || TutorialUi.Current?.NeedsFirstDayDeposit == true)
-                return;
+            if (!CanUnpackBagItem(item))
+                return false;
 
-            int moved = Inventory.Deposit(ingredient, amount);
-            if (moved <= 0)
-                return;
+            bool taken = HamPocha.Gameplay.Inventory.IsFoodKey(item)
+                ? Inventory.TryUnpackFood(item)
+                : Inventory.TryUnpackIngredient(item);
+            if (!taken)
+                return false;
 
-            Stock.State.LastFridgeIngredient = (int)ingredient + 1;
-            PlayInteractionMotion();
-            LogAction("deposit_selected", true);
+            CloseWheel();
+            Stock.State.Hand = item;
+            RefreshHandVisual();
+            Sfx.Play(SfxCue.Pickup);
+            Debug.Log($"[Gameplay] event=pocha_bag_item result=unpacked item={item}", this);
+            return true;
         }
 
-        internal void DepositAllFromBag()
+        internal bool StoreFoodFromBag(int item)
         {
-            if (CanShow && IsFridgeWheel && Hand < 0 && TutorialUi.Current?.NeedsFirstDayDeposit != true)
-                DepositBag();
+            if (!CanStoreFoodFromBag || !Stock.TryStoreBagFood(item))
+                return false;
+
+            Debug.Log($"[Gameplay] event=pocha_bag_food result=stored_on_shelf item={item}", this);
+            return true;
         }
 
-        private void DepositBag()
+        internal bool DepositAllFromBag()
+        {
+            return CanDepositFromBag && DepositBag();
+        }
+
+        private bool DepositBag()
         {
             int moved = Stock.DepositBag();
 
@@ -2334,6 +2395,7 @@ namespace HamPocha.Gameplay
 
             bool remaining = HasUnstoredIngredients;
             LogAction(remaining ? "deposit_partial" : "deposit", moved > 0);
+            return moved > 0;
         }
 
         private void RefreshPanFood()

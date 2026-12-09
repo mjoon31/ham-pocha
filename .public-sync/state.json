@@ -101,7 +101,8 @@
     "155a48ca-076a-4627-871d-d1f02c1aa750",
     "3fc48737-e80d-4261-94d0-3349629d7d14",
     "92a40749-b964-4604-a075-9284bf1a9c99",
-    "2037f950-8511-4c22-8153-3cfa93ffe949"
+    "2037f950-8511-4c22-8153-3cfa93ffe949",
+    "3f70b45a-0a90-4ca0-a8f8-1550e76f613e"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -249,7 +250,7 @@
     "Docs/Test/Logs/2026-11-21_pocha-close-and-outdoor-queue.md": "a853ce230f68aa0266676bb1a3251f7bf424b898",
     "Docs/Test/Logs/2026-11-21_grid-registration.md": "8cbd0cf1ce8b7c8568a69cd59d4f68a43e8b55f9",
     "Docs/Test/Logs/2026-11-23_first-day-flow.md": "81c734de39f4bbe1ec9eb69437d7f3e61686055a",
-    "README.md": "24bdd4c1ea211cd9b3fa2f55c20e2b62a4fc84e8",
+    "README.md": "d8c08d564ac5d4c4a20b938cdc8c83535e6ab2ea",
     "Assets/00_ThirdParty/Sounds Assts/Footsteps & Foley SFX/Stone/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/08_Audio/Sfx/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/09_Data/Characters/Customization/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",

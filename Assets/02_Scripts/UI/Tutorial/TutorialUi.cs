@@ -485,7 +485,7 @@ namespace HamPocha.UI
             _message.rectTransform.offsetMax = new Vector2(-176, -GuideTextPadding);
             _message.alignment = TextAnchor.MiddleLeft;
             _message.color = UiSkin.Ink;
-            _message.fontSize = 28;
+            _message.fontSize = 30;
             _message.resizeTextForBestFit = false;
             _message.horizontalOverflow = HorizontalWrapMode.Overflow;
             _message.verticalOverflow = VerticalWrapMode.Truncate;
@@ -563,7 +563,7 @@ namespace HamPocha.UI
             }
 
             _actionMessage = Label("Action", _mentorPlate, Vector2.one * .5f, Vector2.zero, Vector2.zero);
-            _actionMessage.fontSize = 24;
+            _actionMessage.fontSize = 26;
             _actionMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
             _actionMessage.verticalOverflow = VerticalWrapMode.Truncate;
             _actionGuide.gameObject.SetActive(false);

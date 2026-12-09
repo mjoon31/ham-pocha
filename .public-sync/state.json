@@ -100,14 +100,15 @@
     "91c09797-64bc-4d53-ab0a-233efa31a1f9",
     "155a48ca-076a-4627-871d-d1f02c1aa750",
     "3fc48737-e80d-4261-94d0-3349629d7d14",
-    "92a40749-b964-4604-a075-9284bf1a9c99"
+    "92a40749-b964-4604-a075-9284bf1a9c99",
+    "2037f950-8511-4c22-8153-3cfa93ffe949"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
     "Docs/Architecture/PoC_Template.md": "93b94cb0c0f4ab77bf4d1cc220f27fe871b98d4b",
     "Docs/Architecture/Technical_Baseline.md": "3a1d77f5b7f30167143a6c9a6aaa56dc63eb5cc1",
     "Docs/Issue_Records/Issue_Record_Template.md": "f1babc0e5081c06bfac79aafc6b34f333d938d5f",
-    "Docs/Issue_Records/README.md": "5ac3b8d7c56f8a95cc81f7f498ce5ca2306ca635",
+    "Docs/Issue_Records/README.md": "da965a56cf9c752ab5e2e0e24fba60df10058812",
     "Docs/Issue_Records/Records/IR-20261105-001_commit-workflow.md": "959aa42b476a89da14bf1673e9196d130acf03ab",
     "Docs/Issue_Records/Records/IR-20261105-002_mobile-concept-research.md": "472cda24f3744cdb0aae6654be1abade5d219348",
     "Docs/Issue_Records/Records/IR-20261106-001_project-rename.md": "9d9946b2d21919e38f34a2d995717888804c6848",
@@ -122,7 +123,7 @@
     "Docs/Research/Review_Source_Index.md": "8745bee4f5e9d6e824b8927e63e696fcd168710c",
     "Docs/Research/Storage_And_Coop_Feasibility.md": "82e75be95a4d3dd714d371fd088171a4f463bb32",
     "Docs/Research/User_Feedback.md": "17a01ccffc4581332eaee30dd09174489fd82db6",
-    "Docs/Test/Android_Test_Plan.md": "d52130babb5bda017e7a8e595b6a7d5028cc6599",
+    "Docs/Test/Android_Test_Plan.md": "278f2dd9c448eab740843e67f638dcf87759eb97",
     "Docs/Test/Logs/2026-11-05_documentation.md": "8d0181e16530d9475238b842a0a45d75a3d7b2e4",
     "Docs/Test/Logs/2026-11-06_public-sync.md": "50eadce38e0c7f3a0ab95789f3e8ab2c375386c1",
     "Docs/Test/Logs/README.md": "5a69773a8802e75247f59e1c048215c26fe8543e",

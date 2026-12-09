@@ -359,6 +359,14 @@ namespace HamPocha.Gameplay
                 return false;
             }
 
+            int staffWages = _station.RequiredStaffWages;
+            if (_station.Gold < staffWages)
+            {
+                message = $"직원 수당 {staffWages:N0}골드가 필요해요.";
+                Debug.Log($"[Gameplay] event=staff_wages result=opening_rejected required={staffWages}", this);
+                return false;
+            }
+
             if (!_fatigue.TrySpend(BusinessStartCost, "business_start"))
             {
                 message = BusinessFatigueRequirement;
@@ -367,6 +375,7 @@ namespace HamPocha.Gameplay
             }
 
             BusinessSequence++;
+            _station.PayStaffForOpening();
             _worldClock.SetTutorialOpeningHold(false);
             _openedBusinessDay = _worldClock.BusinessDayNumber;
             SetBusinessState(DailyBusinessState.Open);

@@ -420,10 +420,15 @@ namespace HamPocha.Gameplay
             return HasFridgeIngredients(recipe.Ingredients);
         }
 
-        public bool HasFridgeIngredients(RecipeIngredient[] ingredients)
+        public bool HasFridgeIngredients(RecipeIngredient[] ingredients) => HasFridgePortions(ingredients, 1);
+
+        internal bool HasFridgePortions(RecipeIngredient[] ingredients, int portions)
         {
+            if (portions < 1)
+                return false;
+
             foreach (RecipeIngredient item in ingredients)
-                if (GetStorageCount(item.Ingredient) < item.Count)
+                if (GetStorageCount(item.Ingredient) < (long)item.Count * portions)
                     return false;
 
             return true;
@@ -434,13 +439,15 @@ namespace HamPocha.Gameplay
             return TryConsumeFridgeIngredients(recipe.Ingredients);
         }
 
-        public bool TryConsumeFridgeIngredients(RecipeIngredient[] ingredients)
+        public bool TryConsumeFridgeIngredients(RecipeIngredient[] ingredients) => TryConsumeFridgePortions(ingredients, 1);
+
+        internal bool TryConsumeFridgePortions(RecipeIngredient[] ingredients, int portions)
         {
-            if (!HasFridgeIngredients(ingredients))
+            if (!HasFridgePortions(ingredients, portions))
                 return false;
 
             foreach (RecipeIngredient item in ingredients)
-                _fridge[(int)item.Ingredient] -= item.Count;
+                _fridge[(int)item.Ingredient] -= item.Count * portions;
 
             Version++;
 

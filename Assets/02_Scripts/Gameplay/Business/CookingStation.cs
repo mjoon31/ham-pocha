@@ -112,7 +112,7 @@ namespace HamPocha.Gameplay
 
         internal void ApplyAdGold(long gold)
         {
-            _business.Gold = gold;
+            _business.Gold = System.Math.Max(0L, gold);
             Version++;
         }
 
@@ -137,7 +137,7 @@ namespace HamPocha.Gameplay
 
         internal void ApplyMailboxReward(CookingSaveData saved)
         {
-            _business.Gold = saved.Business.Gold;
+            _business.Gold = System.Math.Max(0L, saved.Business.Gold);
 
             if (_growth.Tutorial != null && saved.Growth.Tutorial != null)
                 _growth.Tutorial.TutorialFurnitureGranted = saved.Growth.Tutorial.TutorialFurnitureGranted;
@@ -396,6 +396,57 @@ namespace HamPocha.Gameplay
         public bool CanPurchase(PurchaseType type, int index, out string reason)
         {
             return Growth.CanBuy(_catalog, _growth, _business, type, index, out reason);
+        }
+
+        internal bool CanSetStaffEmployment(StaffKind kind) =>
+            Growth.StaffOwned(_growth, kind) && _session.CurrentActivity == PlayerActivity.FreeRoam && !SummaryPending;
+
+        internal bool TrySetStaffEmployment(StaffKind kind, bool employed)
+        {
+            if (!CanSetStaffEmployment(kind) || Growth.StaffEmployed(_growth, kind) == employed)
+                return false;
+
+            int flag = 1 << (int)kind;
+            if (employed)
+            {
+                _growth.StaffEmployed |= flag;
+                _growth.StaffReporting |= flag;
+            }
+            else
+            {
+                _growth.StaffEmployed &= ~flag;
+                _growth.StaffReporting &= ~flag;
+            }
+
+            Version++;
+            FindObjectOfType<GameSave>()?.RequestSave();
+            Debug.Log($"[Gameplay] event=staff_employment kind={kind} employed={employed}", this);
+            return true;
+        }
+
+        internal int RequiredStaffWages => EmployedWage(StaffKind.Pocha) + EmployedWage(StaffKind.NightMarket);
+        internal WorldClock Clock => _clock;
+        internal int PaidNightMarketGrills => _business.NightMarketStaffWage == 0 ? 0
+            : _business.NightMarketGrillsPaid == 0 ? Growth.OutdoorCookers(_growth) : _business.NightMarketGrillsPaid;
+
+        internal int StaffWageQuote(StaffKind kind) => Growth.StaffWage(kind, Growth.OutdoorCookers(_growth));
+        internal bool StaffReportsToWork(StaffKind kind) => (_growth.StaffReporting & (1 << (int)kind)) != 0;
+        private int EmployedWage(StaffKind kind) => Growth.StaffEmployed(_growth, kind) ? StaffWageQuote(kind) : 0;
+        internal int StaffWagePaid(StaffKind kind) => kind == StaffKind.Pocha ? _business.PochaStaffWage : _business.NightMarketStaffWage;
+        internal int PanelStaffWages => HasPanelSales ? _business.PochaStaffWage + _business.NightMarketStaffWage : 0;
+
+        internal void PayStaffForOpening()
+        {
+            _business.PochaStaffWage = EmployedWage(StaffKind.Pocha);
+            _business.NightMarketStaffWage = EmployedWage(StaffKind.NightMarket);
+            _business.NightMarketGrillsPaid = _business.NightMarketStaffWage > 0 ? Growth.OutdoorCookers(_growth) : 0;
+            int total = _business.PochaStaffWage + _business.NightMarketStaffWage;
+            _business.Gold = System.Math.Max(0L, _business.Gold - total);
+            if (total > 0)
+            {
+                Version++;
+                Debug.Log($"[Gameplay] event=staff_wages result=paid sequence={_session.BusinessSequence} gold={total} grills={_business.NightMarketGrillsPaid}", this);
+            }
         }
 
         public bool TryBuy(PurchaseType type, int index)
@@ -899,6 +950,7 @@ namespace HamPocha.Gameplay
         private bool HasPanelSales => SummaryPending || _session.CurrentActivity == PlayerActivity.Business;
         internal int TodayServedCount => SummaryPending ? _business.SummaryServed : HasPanelSales ? ServedCount : 0;
         internal long TodaySalesGold => SummaryPending ? _business.SummaryGold : HasPanelSales ? _business.DailyGold : 0;
+        internal long TodayNetSalesGold => TodaySalesGold - PanelStaffWages;
         internal int PanelMissedCount => SummaryPending ? _business.SummaryMissed : HasPanelSales ? MissedCount : 0;
         internal int PanelWrongCount => SummaryPending ? _business.SummaryWrong : HasPanelSales ? WrongFoodCount : 0;
         internal string PanelExperience => ToExperience(SummaryPending ? _business.SummaryXp : HasPanelSales ? _business.DailyXp : 0).ToString("N0");
@@ -922,7 +974,7 @@ namespace HamPocha.Gameplay
             {
                 case OrderOutcome.Served:
                     ServedCount++;
-                    _business.Gold += gold;
+                    _business.Gold += System.Math.Min(System.Math.Max(0L, gold), long.MaxValue - _business.Gold);
                     _business.SalesXp += xp;
                     _business.DailyGold += gold;
                     _business.DailyXp += xp;
@@ -971,6 +1023,7 @@ namespace HamPocha.Gameplay
                 return;
 
             _wasRunning = false;
+            _growth.StaffReporting = 0;
 
             if (PochaKitchen.Current != null)
                 PochaKitchen.Current.SettleBusinessClose();
@@ -1116,6 +1169,12 @@ namespace HamPocha.Gameplay
                 PochaKitchen.Current.Restore(data.Kitchen);
 
             _business = data.Business == null ? new BusinessSaveData() : JsonUtility.FromJson<BusinessSaveData>(JsonUtility.ToJson(data.Business));
+
+            if (_business.Gold < 0)
+            {
+                _business.Gold = 0;
+                Debug.LogWarning("[Save] event=gold_restore result=clamped minimum=0", this);
+            }
 
             if (!AreMenuSalesValid(_business, data.ServedCount))
             {

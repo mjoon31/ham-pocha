@@ -236,10 +236,13 @@ namespace HamPocha.Core
             }
 
             // 전면 플레이 중에는 주문 타이머와 같이 테스트 배속을 적용한다.
-            float daySeconds = _pacing != null ? _pacing.Current.WorldDaySeconds : _realSecondsPerDay;
-            float worldSecondsPerGameSecond = SecondsPerDay / daySeconds;
+            Advance(ToWorldSeconds(Time.deltaTime));
+        }
 
-            Advance(Time.deltaTime * worldSecondsPerGameSecond);
+        internal float ToWorldSeconds(float seconds)
+        {
+            float daySeconds = _pacing != null ? _pacing.Current.WorldDaySeconds : _realSecondsPerDay;
+            return seconds * (SecondsPerDay / daySeconds);
         }
 
         private void Advance(float worldSeconds)

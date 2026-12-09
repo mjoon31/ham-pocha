@@ -121,6 +121,11 @@ namespace HamPocha.Gameplay
         [SerializeField]
         private int[] _foods = new int[7];
         private readonly long[] _bag = new long[IngredientTypeCount];
+        internal const int BagCapacity = 24;
+        internal const int BagFoodTypeCount = LettuceKey - 5;
+        private readonly int[] _bagSlots = new int[BagCapacity];
+        private readonly int[] _bagFoods = new int[BagFoodTypeCount];
+        private int _bagLayoutVersion = -1;
         private readonly int[] _fridge = new int[IngredientTypeCount];
         private readonly IngredientSlot[] _storedFood = CreateFoodSlots();
 
@@ -147,6 +152,123 @@ namespace HamPocha.Gameplay
         }
 
         public long GetCount(IngredientType ingredient) => _bag[(int)ingredient];
+
+        internal int BagItemAt(int slot)
+        {
+            RefreshBagSlots();
+            return BagEntryKey(_bagSlots[slot] - 1);
+        }
+
+        // 저장된 가방의 재료 순서 값은 유지하고, 음식 배치 값은 그 뒤에 붙인다.
+        private static int BagEntryKey(int entry)
+        {
+            if (entry < 0)
+                return -1;
+
+            return entry < IngredientTypeCount ? IngredientKey((IngredientType)entry) : entry - IngredientTypeCount + 5;
+        }
+
+        internal long GetBagItemCount(int key)
+        {
+            if (IsFoodKey(key))
+                return GetBagFoodCount((RecipeId)(key - 5));
+
+            return IsIngredientKey(key) ? GetCount(KeyIngredient(key)) : 0;
+        }
+
+        internal int GetBagFoodCount(RecipeId recipe) => _bagFoods[(int)recipe];
+
+        internal bool CanPackIngredients(int first, int second)
+        {
+            int kind = (int)KeyIngredient(first);
+            if (first == second)
+                return _bag[kind] <= long.MaxValue - 2;
+            return _bag[kind] < long.MaxValue && (second < 0 || _bag[(int)KeyIngredient(second)] < long.MaxValue);
+        }
+
+        internal bool TryPackFood(int key)
+        {
+            if (!IsFoodKey(key) || _bagFoods[key - 5] == int.MaxValue)
+                return false;
+
+            _bagFoods[key - 5]++;
+            Version++;
+            return true;
+        }
+
+        internal bool TryUnpackFood(int key)
+        {
+            if (!IsFoodKey(key) || _bagFoods[key - 5] == 0)
+                return false;
+
+            _bagFoods[key - 5]--;
+            Version++;
+            return true;
+        }
+
+        internal bool TryUnpackIngredient(int key)
+        {
+            if (!IsIngredientKey(key))
+                return false;
+
+            int ingredient = (int)KeyIngredient(key);
+            if (_bag[ingredient] <= 0)
+                return false;
+
+            _bag[ingredient]--;
+            Version++;
+            return true;
+        }
+
+        internal bool MoveBagItem(int from, int to)
+        {
+            RefreshBagSlots();
+            if (from < 0 || from >= BagCapacity || to < 0 || to >= BagCapacity || from == to || _bagSlots[from] == 0)
+                return false;
+
+            int item = _bagSlots[from];
+            _bagSlots[from] = _bagSlots[to];
+            _bagSlots[to] = item;
+            Version++;
+            Debug.Log($"[Gameplay] event=bag_slots result=moved from={from + 1} to={to + 1}", this);
+            return true;
+        }
+
+        internal void SortBagItems()
+        {
+            Array.Clear(_bagSlots, 0, _bagSlots.Length);
+            _bagLayoutVersion = -1;
+            Version++;
+            RefreshBagSlots();
+            Debug.Log("[Gameplay] event=bag_slots result=sorted", this);
+        }
+
+        private void RefreshBagSlots()
+        {
+            if (_bagLayoutVersion == Version)
+                return;
+
+            int used = 0;
+            for (int slot = 0; slot < _bagSlots.Length; slot++)
+            {
+                int item = _bagSlots[slot] - 1;
+                if (item < 0 || item >= ItemKeyCount || GetBagItemCount(BagEntryKey(item)) == 0 || (used & (1 << item)) != 0)
+                    _bagSlots[slot] = 0;
+                else
+                    used |= 1 << item;
+            }
+
+            int empty = 0;
+            for (int item = 0; item < ItemKeyCount; item++)
+            {
+                if (GetBagItemCount(BagEntryKey(item)) == 0 || (used & (1 << item)) != 0)
+                    continue;
+                while (_bagSlots[empty] != 0)
+                    empty++;
+                _bagSlots[empty] = item + 1;
+            }
+            _bagLayoutVersion = Version;
+        }
 
         internal void ApplyMailboxBag(long[] bag)
         {
@@ -204,11 +326,19 @@ namespace HamPocha.Gameplay
 
         public int DepositAll()
         {
+            return DepositAllWithAmounts(null);
+        }
+
+        internal int DepositAllWithAmounts(int[] deposited)
+        {
             int moved = 0;
 
             for (int i = 0; i < IngredientTypeCount; i++)
             {
                 int amount = (int)Math.Min(_bag[i], FridgeLimit - _fridge[i]);
+
+                if (deposited != null)
+                    deposited[i] = amount;
 
                 _fridge[i] += amount;
                 _bag[i] -= amount;
@@ -298,10 +428,15 @@ namespace HamPocha.Gameplay
             return HasFridgeIngredients(recipe.Ingredients);
         }
 
-        public bool HasFridgeIngredients(RecipeIngredient[] ingredients)
+        public bool HasFridgeIngredients(RecipeIngredient[] ingredients) => HasFridgePortions(ingredients, 1);
+
+        internal bool HasFridgePortions(RecipeIngredient[] ingredients, int portions)
         {
+            if (portions < 1)
+                return false;
+
             foreach (RecipeIngredient item in ingredients)
-                if (GetStorageCount(item.Ingredient) < item.Count)
+                if (GetStorageCount(item.Ingredient) < (long)item.Count * portions)
                     return false;
 
             return true;
@@ -312,13 +447,15 @@ namespace HamPocha.Gameplay
             return TryConsumeFridgeIngredients(recipe.Ingredients);
         }
 
-        public bool TryConsumeFridgeIngredients(RecipeIngredient[] ingredients)
+        public bool TryConsumeFridgeIngredients(RecipeIngredient[] ingredients) => TryConsumeFridgePortions(ingredients, 1);
+
+        internal bool TryConsumeFridgePortions(RecipeIngredient[] ingredients, int portions)
         {
-            if (!HasFridgeIngredients(ingredients))
+            if (!HasFridgePortions(ingredients, portions))
                 return false;
 
             foreach (RecipeIngredient item in ingredients)
-                _fridge[(int)item.Ingredient] -= item.Count;
+                _fridge[(int)item.Ingredient] -= item.Count * portions;
 
             Version++;
 
@@ -467,9 +604,12 @@ namespace HamPocha.Gameplay
 
         public InventorySaveData Capture()
         {
+            RefreshBagSlots();
             var data = new InventorySaveData
             {
                 Bag = (long[])_bag.Clone(),
+                BagSlots = (int[])_bagSlots.Clone(),
+                BagFoods = (int[])_bagFoods.Clone(),
                 Fridge = (int[])_fridge.Clone(),
                 Ingredients = new List<IngredientSaveData>(),
                 Storage = new List<IngredientSaveData>(),
@@ -502,6 +642,12 @@ namespace HamPocha.Gameplay
         public void Restore(InventorySaveData data)
         {
             Array.Clear(_bag, 0, _bag.Length);
+            Array.Clear(_bagSlots, 0, _bagSlots.Length);
+            if (data.BagSlots != null)
+                Array.Copy(data.BagSlots, _bagSlots, Math.Min(data.BagSlots.Length, BagCapacity));
+            Array.Clear(_bagFoods, 0, _bagFoods.Length);
+            if (data.BagFoods?.Length == BagFoodTypeCount)
+                Array.Copy(data.BagFoods, _bagFoods, _bagFoods.Length);
             Array.Clear(_fridge, 0, _fridge.Length);
             Array.Clear(_foods, 0, _foods.Length);
 

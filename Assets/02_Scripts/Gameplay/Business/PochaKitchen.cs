@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace HamPocha.Gameplay
 {
-    public sealed class PochaKitchen : MonoBehaviour
+    public sealed partial class PochaKitchen : MonoBehaviour
     {
         public const string InteriorPath = "Assets/01_Scenes/PochaInterior.unity";
         public const int DepositSlot = HamPocha.Gameplay.Inventory.ItemKeyCount;
@@ -23,6 +23,7 @@ namespace HamPocha.Gameplay
 
         public KitchenStock Stock { get; private set; }
         public bool IsInside { get; private set; }
+        internal bool InteriorLoadFailed => _interiorLoadFailed;
 
         public bool HasWheel { get { return _wheel != Wheel.None; } }
 
@@ -73,6 +74,7 @@ namespace HamPocha.Gameplay
         private const float ViewAreaMargin = .75f;
         private const float CounterAisleEdge = -.75f;
         private const float OrderFacingHalfAngle = 22.5f;
+        private const float CounterOrderHalfAngle = 45f;
         private const double InsideTargetSwitchSeconds = .075d;
         private const float HouseYardBoundaryOffset = 3.15f;
         // 사진의 바닥 격자 기준으로 왼쪽 끝, 두 자리 경계, 오른쪽 끝을 지정한다.
@@ -94,7 +96,11 @@ namespace HamPocha.Gameplay
         private const float InteriorGuestScale = PlayerMotor.InteriorVisualScale * GuestScaleMultiplier;
         private const float GuestCameraDepth = 2.65f;
         private const float HeldVisualSize = 1.00f;
+        private const float BreadVisualScale = .85f;
         private const float VillageGuestSpacing = 1.12f;
+        // 냉장고 본체 메시의 철제 선반 윗면에 맞춘 로컬 좌표다.
+        private static readonly float[] FridgeShelfHeights = { .547f, .692f, .843f };
+        private static readonly float[] FridgeShelfColumns = { .102f, .212f, -.012f, -.129f };
 
         private enum Wheel
         {
@@ -140,7 +146,18 @@ namespace HamPocha.Gameplay
         private MarketInteractable _market;
         private BoxCollider[] _marketFootprints = System.Array.Empty<BoxCollider>();
         private Transform _fridge;
+        private Transform _fridgeShelfMesh;
+        private ApplianceDoor _fridgeDoor;
+        private readonly ApplianceDoor[] _cookerDoors = new ApplianceDoor[3];
+        private readonly IndoorCookingVisual[] _indoorEffects = new IndoorCookingVisual[3];
+        private readonly OutdoorGrillVisual[] _grillEffects = new OutdoorGrillVisual[3];
         private Transform _food;
+        private Bounds _foodSurface;
+        private float _foodSurfaceY;
+        private readonly GameObject[] _shelfModels = new GameObject[5];
+        private readonly int[] _shelfKeys = { -1, -1, -1, -1, -1 };
+        private readonly GameObject[] _fridgeModels = new GameObject[HamPocha.Gameplay.Inventory.IngredientTypeCount];
+        private int _fridgeStockVersion = -1;
         private BoxCollider _exitMat;
         private Transform _outdoorRoot;
         private Transform _counter;
@@ -166,8 +183,11 @@ namespace HamPocha.Gameplay
         private bool _guestsMovedForRender;
         private Transform _insideHand, _outsideHand;
         private int _shownHand = -2;
+        private int _shownSecondHand = -2;
         private GameObject _insideHeldVisual, _outsideHeldVisual;
+        private GameObject _insideSecondVisual;
         private readonly int[] _wheelItems = new int[7];
+        private readonly int[] _depositedIngredients = new int[HamPocha.Gameplay.Inventory.IngredientTypeCount];
         private Wheel _wheel;
         private int _wheelCook;
         private int _wheelSize;
@@ -185,12 +205,16 @@ namespace HamPocha.Gameplay
         internal RectTransform FirstDayViewControl => _hud?.FirstDayViewControl;
         internal bool IsLockNoticeOpen => _hud != null && _hud.IsLockNoticeOpen;
         internal RectTransform TutorialWheelTarget => HasSelectedTutorialWheelSlot ? _hud?.TutorialSelectedSlot(_selected) : _hud?.TutorialWheelTarget(FirstBusinessWheelItem());
+        internal RectTransform[] TutorialWheelSlots => HasWheel ? _hud?.TutorialWheelSlots : null;
         internal bool HasSelectedTutorialWheelSlot => HasWheel
             && _wheel != Wheel.Display
             && _selected >= 0
             && _selected < _wheelSize
             && _wheelItems[_selected] >= 0;
         internal bool IsFridgeWheel => _wheel == Wheel.Fridge;
+        internal bool IsChoosingSecondIngredient => HasWheel && Sales.Progress.TwoItemCarry
+            && Hand >= 0 && HamPocha.Gameplay.Inventory.IsIngredientKey(Hand) && Stock.SecondHand < 0
+            && (_wheel == Wheel.Fridge || _wheel == Wheel.Food);
         internal bool HasIndoorSlotWheel => _wheel is Wheel.Fridge or Wheel.Food or Wheel.Cook;
         internal Transform TutorialOutdoorCooker => _outdoor[0];
         internal Transform TutorialExit => _exitMat != null ? _exitMat.transform : null;
@@ -210,7 +234,41 @@ namespace HamPocha.Gameplay
         internal RectTransform FirstDayOrderBadge(int slot) => _hud?.FirstDayOrderBadge(slot);
 
         internal Transform FirstDayIngredientSource => Stock.TutorialStoredItem() >= 0 ? _food : _fridge;
-        internal int FirstDayPracticeCookSlot => Stock.TutorialSoupCookSlot();
+        internal int FirstDayPracticeCookSlot
+        {
+            get
+            {
+                if (_wheel == Wheel.Cook)
+                    return _wheelCook;
+
+                int selected = Stock.TutorialSoupCookSlot();
+                if (selected >= 0)
+                    return selected;
+
+                FindTarget();
+                if (_near == Target.Cook && !_ambiguous)
+                    return _nearSlot;
+
+                int nearest = 0;
+                float distance = float.PositiveInfinity;
+                if (InsideBody == null)
+                    return nearest;
+
+                for (int i = 0; i < _cook.Length; i++)
+                {
+                    Vector3 offset = _cook[i].position - InsideBody.position;
+                    offset.y = 0f;
+                    if (offset.sqrMagnitude >= distance)
+                        continue;
+                    nearest = i;
+                    distance = offset.sqrMagnitude;
+                }
+
+                return nearest;
+            }
+        }
+
+        internal bool IsFirstDayCooker(Transform target) => target != null && System.Array.IndexOf(_cook, target) >= 0;
 
         internal Transform FirstDayGuest(int slot) => slot >= 0 ? _visitors[slot] : null;
 
@@ -227,14 +285,20 @@ namespace HamPocha.Gameplay
         internal int FirstDayOrderSlot(int phase)
         {
             for (int i = 0; i < Stock.State.Orders.Length; i++)
-                if (Stock.State.Orders[i].Phase == phase && Stock.State.Orders[i].Menu == (int)RecipeId.CarrotSoup)
+                if (IsFirstDayOrder(i, phase))
                     return i;
 
             return -1;
         }
 
+        internal bool IsFirstDayOrder(int slot, int phase) => slot >= 0 && slot < Stock.State.Orders.Length
+            && Stock.State.Orders[slot].Phase == phase && Stock.State.Orders[slot].Menu == (int)RecipeId.CarrotSoup;
+
         internal bool IsBusinessPanelOpen => _hud != null && _hud.IsBusinessPanelOpen;
-        internal bool CanConfirmBusinessPanel => !Sales.SummaryPending && (IsOpen ? _session.CanFinishCurrentBusiness : _session.CanOpenAtCurrentTime);
+        internal RectTransform TutorialDiscardTarget => _hud?.TutorialDiscardTarget;
+        internal bool CanConfirmBusinessPanel => !Sales.SummaryPending && (IsOpen
+            ? _session.CanFinishCurrentBusiness
+            : _session.CanOpenAtCurrentTime);
 
         internal bool CanFinishFirstDaySales
         {
@@ -379,6 +443,8 @@ namespace HamPocha.Gameplay
 
             if (IsInside)
                 SetView(false);
+            else if (_loader.CurrentScene == SceneType.Village && PackExitFood())
+                SavePackedFood();
 
             foreach (Transform guest in _visitors)
                 if (guest != null)
@@ -386,6 +452,8 @@ namespace HamPocha.Gameplay
 
             FinishEntryWait();
         }
+
+        internal void QueueInteriorView() => _restoreView = true;
 
         public KitchenSaveData Capture()
         {
@@ -403,8 +471,16 @@ namespace HamPocha.Gameplay
         public void Restore(KitchenSaveData data)
         {
             ClearTarget();
+            ResetStaffRoute();
             Stock.Restore(data);
             _restoreView = Stock.State.InteriorView;
+            if (!_restoreView && !IsInside)
+            {
+                if (Stock.TryPackCarriedFood(out int item))
+                    Debug.Log($"[Gameplay] event=pocha_bag_food result=recovered_outside item={item}", this);
+                else
+                    Stock.TryPackCarriedIngredient();
+            }
             RestoreInsidePosition();
         }
 
@@ -420,10 +496,10 @@ namespace HamPocha.Gameplay
                 if (_village != _loader.CurrentRegion.transform)
                     BindVillage(_loader.CurrentRegion.transform);
 
-                if (!_loading && !_interiorReady && !_interiorLoadFailed && !_loader.IsStartupLoading && !IsIntro)
+                if (!_loading && !_interiorReady && !_interiorLoadFailed && (!_loader.IsStartupLoading || _restoreView) && !IsIntro)
                     StartCoroutine(LoadInterior());
 
-                if (_restoreView && _interiorReady && CanShow)
+                if (_restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
                 {
                     _restoreView = false;
                     SetView(true);
@@ -484,7 +560,11 @@ namespace HamPocha.Gameplay
                 UpdateOrders(Time.deltaTime);
             }
 
+            UpdateStaff(_clock.CanAdvanceTimers ? Time.deltaTime : 0f);
             RefreshDisplayModels();
+            RefreshCookingEffects();
+            if (_interiorReady && IsInside)
+                RefreshIndoorStockModels();
 
             if (_interiorReady)
                 UpdateVisitors();
@@ -527,8 +607,13 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            for (int i = 0; i < 3; i++)
-                _outdoor[i] = _outdoorRoot.Find("OutdoorCooker" + (i + 1));
+            for (int i = 0; i < _outdoor.Length; i++)
+            {
+                Transform cooker = _outdoorRoot.Find("OutdoorCooker" + (i + 1));
+                if (cooker != _outdoor[i])
+                    _grillEffects[i] = cooker == null ? null : new OutdoorGrillVisual(cooker);
+                _outdoor[i] = cooker;
+            }
 
             _counter = _outdoorRoot.Find("OutdoorDisplay");
             BindDisplayModels();
@@ -626,9 +711,24 @@ namespace HamPocha.Gameplay
                 yield break;
             }
 
+            _fridgeDoor = _fridge.gameObject.AddComponent<ApplianceDoor>();
+            _fridgeDoor.Initialize("RefrigeratorPart1", Vector3.up, -72f);
+            _fridgeShelfMesh = _fridge.Find("RefrigeratorLowPolyToon/Model/Refrigerator");
+            if (_fridgeShelfMesh == null)
+                Debug.LogWarning("[Scene] event=fridge_stock_visual result=unavailable reason=missing_shelf_mesh", this);
+            for (int i = 0; i < _cook.Length; i++)
+            {
+                _cookerDoors[i] = _cook[i].gameObject.AddComponent<ApplianceDoor>();
+                _cookerDoors[i].Initialize("GasStovePart1", Vector3.right, 72f);
+                _indoorEffects[i] = new IndoorCookingVisual(_cook[i], _cookerDoors[i], Sales.Catalog);
+            }
+
             yield return null;
 
             _insideRoom = root;
+            BoxCollider shelf = _food.GetComponent<BoxCollider>();
+            _foodSurface = shelf != null ? new Bounds(shelf.center, shelf.size) : new Bounds(Vector3.zero, Vector3.one);
+            _foodSurfaceY = CookingProps.Measure(_food).max.y;
             _insideSpawn = player.position;
             _insideSpawnHeight = player.position.y;
             InsideMotor = _loader.PlayerBody.GetComponent<PlayerMotor>().CreateInteriorMotor(player);
@@ -772,17 +872,7 @@ namespace HamPocha.Gameplay
         {
             get
             {
-                if (_market == null || _loader.PlayerBody == null || HasWheel)
-                    return false;
-
-                if (IsInside)
-                    return true;
-
-                Vector3 position = _loader.PlayerBody.position;
-
-                position.y = _viewArea.center.y;
-
-                return _viewArea.Contains(position);
+                return _market != null && CanOpenFromCurrentPosition;
             }
         }
 
@@ -823,10 +913,7 @@ namespace HamPocha.Gameplay
 
         public void ToggleView()
         {
-            if (!IsOpen || Sales.SummaryPending || !CanShow || HasWheel)
-                return;
-
-            if (TutorialUi.Current?.BlocksFirstDayExterior == true)
+            if (Sales.SummaryPending || !CanShow || HasWheel)
                 return;
 
             if (IsInside)
@@ -843,12 +930,12 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            Enter();
+            Enter(fromViewButton: true);
         }
 
-        private void Enter()
+        private void Enter(bool fromViewButton = false)
         {
-            if (TutorialUi.Current?.BlockPochaEntrance() == true)
+            if (!fromViewButton && TutorialUi.Current?.BlockPochaEntrance() == true)
                 return;
 
             if (_interiorReady)
@@ -884,6 +971,13 @@ namespace HamPocha.Gameplay
         private void SetView(bool inside, bool playSound = false)
         {
             bool changed = IsInside != inside;
+            if (changed && !inside && playSound && !Stock.CanPackHands())
+            {
+                NotifyLocked("가방에 공간이 필요해요.", "carry_exit_full");
+                return;
+            }
+
+            bool packed = changed && !inside && PackExitFood();
 
             if (changed)
                 ClearTarget();
@@ -905,6 +999,8 @@ namespace HamPocha.Gameplay
 
                 UpdateVisitors();
                 _loader.RefreshKitchenControl();
+                if (packed)
+                    SavePackedFood();
 
                 if (playSound && changed)
                     Sfx.Play(SfxCue.ViewSwitch);
@@ -913,13 +1009,39 @@ namespace HamPocha.Gameplay
             }
         }
 
+        private bool PackExitFood()
+        {
+            bool packed = Stock.TryPackCarriedFood(out int item);
+            if (packed)
+                Debug.Log($"[Gameplay] event=pocha_bag_food result=packed item={item}", this);
+            else if (HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
+                LogAction("bag_food_limit");
+            else if (Stock.TryPackCarriedIngredient())
+            {
+                packed = true;
+                TutorialUi.Current?.OnFirstDayHandCleared();
+            }
+
+            // 구버전 저장에서 사용한 별도 손 소지 상태도 같은 가방으로 옮긴다.
+            if (!Sales.TryPackLegacyCarriedFood(out int legacy))
+                return packed;
+
+            Debug.Log($"[Gameplay] event=pocha_bag_food result=packed_legacy item={legacy}", this);
+            return true;
+        }
+
+        private void SavePackedFood()
+        {
+            RefreshHandVisual();
+            _loader.GetComponent<GameSave>()?.RequestSave();
+        }
+
         internal void OpenBusinessPanel()
         {
             if (!CanShow
                 || HasWheel
                 || Sales.SummaryPending
-                || !_loader.CanUseWorldInteraction
-                || TutorialUi.Current?.BlocksFirstDayBusinessPanel == true)
+                || !_loader.CanUseWorldInteraction)
                 return;
 
             _loader.SetUiOpen(this, true);
@@ -945,6 +1067,13 @@ namespace HamPocha.Gameplay
             if (_loader.IsMenuPaused || !IsBusinessPanelOpen || !CanConfirmBusinessPanel)
                 return;
 
+            if (IsOpen && TutorialUi.Current?.RejectFirstDayClosing() == true)
+            {
+                _hud.ShowStarterClosingNotice();
+                LogAction("tutorial_close_before_sellout");
+                return;
+            }
+
             CloseBusinessPanel();
             StartOrStop();
         }
@@ -955,9 +1084,6 @@ namespace HamPocha.Gameplay
                 return;
 
             bool open = IsOpen;
-
-            if (open && !_session.IsClosing && TutorialUi.Current?.RejectFirstDayClosing() == true)
-                return;
 
             if (!open && !_session.CanOpenAtCurrentTime)
             {
@@ -981,15 +1107,22 @@ namespace HamPocha.Gameplay
 
             if (!success && !open && message == GameSessionState.BusinessFatigueRequirement)
                 _hud.ShowLockedNotice("현재 햄스터의 피로가 부족해요.", true, false, "피로 부족");
+            else if (!success && !open && Sales.Gold < Sales.RequiredStaffWages)
+                NotifyLocked(message, "staff_wages");
 
             if (success)
             {
                 if (open)
+                {
                     CloseOrders();
+                    Sales.ConfirmSummary(playSound: false);
+                }
                 else
                 {
                     _wasOpen = true;
                     _hud.ShowBusinessOpenNotice();
+                    if (Sales.RequiredStaffWages > 0)
+                        _loader.GetComponent<GameSave>()?.RequestSave();
                 }
             }
 
@@ -1008,12 +1141,15 @@ namespace HamPocha.Gameplay
 
             if (Hand < 0)
             {
-                FindTarget();
+                FindTarget(recoverCooker: IsInside);
 
                 bool recovered = false;
 
-                if (!_ambiguous && _near == Target.Cook)
+                if (!_ambiguous && _near == Target.Cook && Stock.CanRecoverIngredient(_nearSlot))
+                {
+                    GiveCookerToPlayer(_nearSlot);
                     recovered = Stock.TryRecoverIngredient(_nearSlot);
+                }
                 else if (!_ambiguous && _near == Target.Outdoor)
                 {
                     recovered = Stock.TryCancelQueuedSkewer(_nearSlot, out string reason);
@@ -1035,13 +1171,15 @@ namespace HamPocha.Gameplay
 
             if (!Stock.TryDiscardHand())
             {
-                NotifyLocked("첫 조리 실습에 필요한 마지막 당근이나 수프는 남겨주세요", "tutorial_last_carrot", missingIngredients: true);
+                _hud.ShowLockedNotice("첫 영업에 사용할 재료와 음식은 남겨 주세요.", false, false);
+                LogAction("tutorial_discard_protected");
 
                 return;
             }
 
             Sfx.Play(SfxCue.MenuClose);
             PlayInteractionMotion();
+            TutorialUi.Current?.OnFirstDayHandCleared();
             LogAction("discard", true);
         }
 
@@ -1114,7 +1252,7 @@ namespace HamPocha.Gameplay
                 float angle = GetFacingAngle(_guestPoints[_nearSlot].position, InsideMotor.FacingPosition, InsideMotor.FacingDirection);
                 Vector3 model = _insideRoom.InverseTransformPoint(InsideMotor.FacingPosition);
 
-                Debug.Log($"[Input] event=pocha_order_target result=selected slot={_nearSlot + 1} angle={angle:F1} half_angle={OrderFacingHalfAngle:F1} model_x={model.x:F3} model_z={model.z:F3}", this);
+                Debug.Log($"[Input] event=pocha_order_target result=selected slot={_nearSlot + 1} angle={angle:F1} base_half_angle={CounterOrderHalfAngle:F1} neighbor_half_angle={OrderFacingHalfAngle:F1} model_x={model.x:F3} model_z={model.z:F3}", this);
             }
             else if (IsInside && _near == Target.None)
                 LogAction("no_target_in_range_or_facing");
@@ -1137,7 +1275,7 @@ namespace HamPocha.Gameplay
                     if (Hand == -1)
                         OpenWheel(Wheel.Fridge, 0);
                     else
-                        PlayInteractionAndLog(Stock.PutIngredient(), "fridge_return");
+                        ReturnFridgeIngredient();
                     break;
 
                 case Target.Food:
@@ -1178,18 +1316,43 @@ namespace HamPocha.Gameplay
             return true;
         }
 
+        private void ReturnFridgeIngredient()
+        {
+            int hand = Hand;
+            bool stored = Stock.PutIngredient();
+            if (stored)
+            {
+                _fridgeDoor?.OpenBriefly(.48f);
+                System.Array.Clear(_depositedIngredients, 0, _depositedIngredients.Length);
+                _depositedIngredients[(int)HamPocha.Gameplay.Inventory.KeyIngredient(hand)] = 1;
+                _hud.ShowDepositNotice(_depositedIngredients);
+            }
+
+            PlayInteractionAndLog(stored, "fridge_return");
+        }
+
         private void InteractWithCooker(int slot)
         {
             KitchenCook cook = Stock.State.Inside[slot];
 
             if (cook.Ready)
+            {
+                if (Hand == -1)
+                    GiveCookerToPlayer(slot);
                 PlayInteractionAndLog(Stock.TakeCooked(slot), "food_pickup");
+            }
             else if (cook.Started)
                 LogAction("cooking");
             else if (Stock.CanInsert(slot))
+            {
+                GiveCookerToPlayer(slot);
                 PlayInteractionAndLog(Stock.Insert(slot), "ingredient_insert");
+            }
             else if (Stock.CanChangeMenu(slot))
+            {
+                GiveCookerToPlayer(slot);
                 OpenWheel(Wheel.Cook, slot);
+            }
             else
                 LogAction("ingredient_not_required");
         }
@@ -1204,6 +1367,18 @@ namespace HamPocha.Gameplay
             }
 
             OutdoorCook cook = Stock.State.SkewerCooks[slot];
+
+            if (cook.StaffReserved > 0)
+            {
+                if (!_session.CanTakeNewOrders || !Stock.RefundSkewerCook(slot))
+                {
+                    NotifyLocked("직원의 화로 재료를 반환할 수 없어요", "staff_skewer_refund_failed");
+                    return;
+                }
+
+                _loader.GetComponent<GameSave>()?.RequestSave();
+                Debug.Log($"[Gameplay] event=staff_skewer result=yielded_to_player slot={slot + 1}", this);
+            }
 
             if (!cook.Started)
             {
@@ -1225,6 +1400,8 @@ namespace HamPocha.Gameplay
             }
 
             bool accepted = Stock.TryQueueSkewer(slot, menu, out string message, out bool missingIngredients);
+            if (accepted)
+                Stock.State.StaffGrillSlot = slot + 1;
 
             if (missingIngredients)
             {
@@ -1247,7 +1424,7 @@ namespace HamPocha.Gameplay
         {
             message = null;
 
-            if (!HasUnstoredIngredients)
+            if (!HasUnstoredIngredients || HasOpeningStock() && TutorialUi.Current?.NeedsFirstDayDeposit != true)
                 return false;
 
             message = "수집한 재료를 냉장고에 보관하세요!";
@@ -1327,7 +1504,7 @@ namespace HamPocha.Gameplay
 
             if (!IsOpen)
             {
-                if (HasOpeningStock() && !HasUnstoredIngredients)
+                if (HasOpeningStock())
                     return 6;
 
                 if (Hand >= 0)
@@ -1510,10 +1687,8 @@ namespace HamPocha.Gameplay
 
                 anchor = IsInside ? _cook[index] : _outdoor[index];
             }
-            else if (index == 6)
-                anchor = IsInside ? _fridge : OutdoorUnlocked ? _counter : null;
             else
-                anchor = IsInside ? _food : null;
+                anchor = IsInside ? _fridge : null;
 
             if (anchor == null)
                 return false;
@@ -1526,29 +1701,15 @@ namespace HamPocha.Gameplay
 
             screen = camera.WorldToViewportPoint(point);
 
-            return screen.z > 0 && screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1;
+            // 야외 화로 배지는 화면 끝에서도 설비와 같은 위치에서 잘린다.
+            return screen.z > 0 && ((!IsInside && index < 3)
+                || (screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1));
         }
 
         internal int EquipmentBadgeItem(int index)
         {
-            if (index == 6 && IsInside)
-                return Stock.State.LastFridgeIngredient > 0 ? InventoryKey(Stock.State.LastFridgeIngredient - 1) : -1;
-
-            if (index == 7)
-                return Stock.LatestStoredItem();
-
             if (index == 6)
-            {
-                int dish = Stock.LatestDisplayDish();
-
-                if (dish < 0)
-                    return -1;
-
-                if (dish < OutdoorMenu.RecipeCount)
-                    return SkewerKeyStart + dish;
-
-                return dish - OutdoorMenu.RecipeCount + 5;
-            }
+                return IsInside && Stock.State.LastFridgeIngredient > 0 ? InventoryKey(Stock.State.LastFridgeIngredient - 1) : -1;
 
             KitchenCook cook = IsInside ? Stock.State.Inside[index] : Stock.State.Outside[index];
 
@@ -1666,7 +1827,7 @@ namespace HamPocha.Gameplay
 
         internal float GuestBadgeScale => IsInside || _insideCamera == null || _villageCamera == null ? 1f : _insideCamera.orthographicSize / (_villageCamera.orthographicSize * InteriorGuestScale);
 
-        private void FindTarget()
+        private void FindTarget(bool recoverCooker = false)
         {
             _targets.Clear();
             _targetUses.Clear();
@@ -1685,15 +1846,18 @@ namespace HamPocha.Gameplay
 
             if (IsInside)
             {
-                Consider(_fridge, pos, Target.Fridge, 0, StorageRange);
-                Consider(_food, pos, Target.Food, 0, StorageRange);
+                if (!recoverCooker)
+                {
+                    Consider(_fridge, pos, Target.Fridge, 0, StorageRange);
+                    Consider(_food, pos, Target.Food, 0, StorageRange);
+                }
 
                 for (int i = 0; i < 3; i++)
                 {
-                    if (CanInteractWithCooker(i))
+                    if (recoverCooker ? Stock.CanRecoverIngredient(i) : CanInteractWithCooker(i))
                         ConsiderCooker(i, pos);
 
-                    if (CanInteractWithOrder(i))
+                    if (!recoverCooker && CanInteractWithOrder(i))
                         ConsiderOrder(i, pos, facingPosition, facing);
                 }
             }
@@ -1715,7 +1879,7 @@ namespace HamPocha.Gameplay
             else
                 chosen = _interaction.ChooseInteraction(_targets, pos, facing, out _ambiguous);
 
-            if (IsInside)
+            if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
                 chosen = StabilizeInsideTarget(chosen);
 
             if (chosen >= 0)
@@ -1773,6 +1937,8 @@ namespace HamPocha.Gameplay
         {
             int chosen = -1;
             float bestAngle = float.PositiveInfinity;
+            Vector3 floor = _insideRoom.InverseTransformPoint(player);
+            int baseSlot = floor.x < CounterSlotEdges[1] ? 0 : floor.x < CounterSlotEdges[2] ? 1 : 2;
 
             for (int i = 0; i < _targetUses.Count; i++)
             {
@@ -1781,7 +1947,7 @@ namespace HamPocha.Gameplay
 
                 float angle = GetFacingAngle(_targets[i].Position, player, facing);
 
-                if (angle > OrderFacingHalfAngle)
+                if (angle > (_targetUses[i].slot == baseSlot ? CounterOrderHalfAngle : OrderFacingHalfAngle))
                     continue;
 
                 if (angle < bestAngle
@@ -1796,21 +1962,6 @@ namespace HamPocha.Gameplay
 
             if (chosen < 0)
                 return -1;
-
-            // 설비를 더 정면으로 보는 경우 손님 후보가 조리대·보관대 선택을 빼앗지 않는다.
-            for (int i = 0; i < _targetUses.Count; i++)
-            {
-                if (_targetUses[i].type == Target.Order)
-                    continue;
-
-                float angle = GetFacingAngle(_targets[i].Position, player, facing);
-
-                if (angle < bestAngle)
-                {
-                    bestAngle = angle;
-                    chosen = i;
-                }
-            }
 
             return chosen;
         }
@@ -2068,6 +2219,8 @@ namespace HamPocha.Gameplay
         {
             ClearTarget();
             _wheel = wheel;
+            if (wheel == Wheel.Fridge)
+                _fridgeDoor?.SetOpen(true);
             _wheelCook = slot;
             _selected = -1;
             _wheelSize = 7;
@@ -2121,7 +2274,11 @@ namespace HamPocha.Gameplay
             else if (wheel == Wheel.Outdoor && Stock.State.SkewerCooks[slot].Selection > 0)
                 remembered = SkewerKeyStart + Stock.State.SkewerCooks[slot].Selection - 1;
             else if (wheel == Wheel.Display)
-                remembered = EquipmentBadgeItem(6);
+            {
+                int dish = Stock.LatestDisplayDish();
+                if (dish >= 0)
+                    remembered = dish < OutdoorMenu.RecipeCount ? SkewerKeyStart + dish : dish - OutdoorMenu.RecipeCount + 5;
+            }
 
             for (int i = 0; i < _wheelSize; i++)
             {
@@ -2196,6 +2353,7 @@ namespace HamPocha.Gameplay
             && CanShow
             && !Sales.SummaryPending
             && _loader.CanUseKitchenWheelInput
+            && !InventoryHud.IsBagOpen
             && TutorialUi.Current?.AllowsKitchenWheelInput != false;
 
         internal void TapWheelSlot(int index)
@@ -2253,16 +2411,45 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            CloseWheel();
-
             if (wheel == Wheel.Fridge && item == DepositSlot)
+            {
+                CloseWheel();
                 DepositBag();
-            else if (wheel == Wheel.Fridge)
-                PlayInteractionAndLog(Stock.TakeIngredient(item), "fridge_pickup");
-            else if (wheel == Wheel.Food)
-                PlayInteractionAndLog(Stock.TakeStoredItem(index), "shelf_pickup");
+            }
+            else if (wheel == Wheel.Fridge || wheel == Wheel.Food)
+                ConfirmPickup(wheel, index, item);
             else
+            {
+                CloseWheel();
                 PlayInteractionAndLog(Stock.SelectMenu(cook, item - 5), "select_recipe");
+            }
+        }
+
+        private void ConfirmPickup(Wheel wheel, int index, int item)
+        {
+            bool wasEmpty = Hand < 0;
+            bool allowSecond = Sales.Progress.TwoItemCarry && TutorialUi.Current?.UsesFirstDayRounds != true;
+            bool taken = wheel == Wheel.Fridge ? Stock.TakeIngredient(item, allowSecond) : Stock.TakeStoredItem(index, allowSecond);
+            if (!taken)
+            {
+                LogAction("pickup_hands_or_stock_unavailable");
+                return;
+            }
+
+            if (wheel == Wheel.Fridge)
+                TutorialUi.Current?.OnFirstDayFridgePickup(item);
+            PlayInteractionAndLog(true, wheel == Wheel.Fridge ? "fridge_pickup" : "shelf_pickup");
+            if (allowSecond && wasEmpty && HamPocha.Gameplay.Inventory.IsIngredientKey(item))
+            {
+                int remaining = wheel == Wheel.Fridge && Inventory.GetStorageCount(HamPocha.Gameplay.Inventory.KeyIngredient(item)) > 0 ? item : -1;
+                _wheelItems[index] = remaining;
+                _hud.UpdateWheelItem(index, remaining);
+                _hud.WaitForSecondPickup();
+                Debug.Log("[Input] event=two_item_carry result=awaiting_second", this);
+                return;
+            }
+
+            CloseWheel();
         }
 
         public void CancelWheel()
@@ -2270,27 +2457,157 @@ namespace HamPocha.Gameplay
             CloseWheel();
         }
 
-        private void DepositBag()
+        private bool CanUseKitchenBag => CanDrawHud && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen
+            && TutorialUi.Current?.NeedsFirstDayDeposit != true;
+
+        internal bool CanDepositFromBag => IsInside && CanUseKitchenBag;
+
+        internal bool CanUnpackBagItem(int item) => CanUseKitchenBag && Hand < 0 && !Sales.HasCarriedFood
+            && (HamPocha.Gameplay.Inventory.IsFoodKey(item) || IsInside && HamPocha.Gameplay.Inventory.IsIngredientKey(item));
+
+        internal bool CanStoreFoodFromBag => CanDepositFromBag && Stock.HasFoodStorageSpace;
+
+        internal bool UnpackBagItem(int item)
         {
-            int moved = Stock.DepositBag();
+            if (!CanUnpackBagItem(item))
+                return false;
+
+            bool taken = HamPocha.Gameplay.Inventory.IsFoodKey(item)
+                ? Inventory.TryUnpackFood(item)
+                : Inventory.TryUnpackIngredient(item);
+            if (!taken)
+                return false;
+
+            CloseWheel();
+            Stock.State.Hand = item;
+            RefreshHandVisual();
+            Sfx.Play(SfxCue.Pickup);
+            Debug.Log($"[Gameplay] event=pocha_bag_item result=unpacked item={item}", this);
+            return true;
+        }
+
+        internal bool StoreFoodFromBag(int item)
+        {
+            if (!CanStoreFoodFromBag || !Stock.TryStoreBagFood(item))
+                return false;
+
+            RefreshIndoorStockModels();
+            Debug.Log($"[Gameplay] event=pocha_bag_food result=stored_on_shelf item={item}", this);
+            return true;
+        }
+
+        internal bool DepositAllFromBag()
+        {
+            return CanDepositFromBag && DepositBag();
+        }
+
+        private bool DepositBag()
+        {
+            int moved = Stock.DepositBagWithAmounts(_depositedIngredients);
 
             if (moved > 0)
             {
                 PlayInteractionMotion();
                 TutorialUi.Current?.OnFirstDayDeposit();
+                _hud.ShowDepositNotice(_depositedIngredients);
             }
 
             bool remaining = HasUnstoredIngredients;
-
             LogAction(remaining ? "deposit_partial" : "deposit", moved > 0);
+            return moved > 0;
+        }
+
+        private void RefreshIndoorStockModels()
+        {
+            for (int slot = 0; slot < _shelfModels.Length; slot++)
+            {
+                int key = Stock.StoredItem(slot);
+                if (_shelfKeys[slot] == key)
+                    continue;
+
+                _shelfKeys[slot] = key;
+                if (_shelfModels[slot] != null)
+                {
+                    _shelfModels[slot].SetActive(false);
+                    Destroy(_shelfModels[slot]);
+                }
+
+                // 세 접시는 뒤에, 두 접시는 그 사이의 앞쪽에 놓는다.
+                float column = slot < 3 ? (slot - 1) * .315f : (slot - 3.5f) * .315f;
+                float row = slot < 3 ? .255f : -.255f;
+                Vector3 position = _food.TransformPoint(_foodSurface.center
+                    + new Vector3(column * _foodSurface.size.x, 0f, row * _foodSurface.size.z));
+                position.y = _foodSurfaceY + .006f;
+                bool food = HamPocha.Gameplay.Inventory.IsFoodKey(key);
+                bool sideways = key == InventoryKey((int)IngredientType.Shrimp) || key == InventoryKey((int)IngredientType.Sausage);
+                float size = food ? .55f : .50f;
+                _shelfModels[slot] = key < 0 ? null : CreateStockModel(key, _food, position, size, "ShelfItem" + (slot + 1), sideways ? 90f : 0f);
+                FitDisplayDepth(_shelfModels[slot], position, _food.rotation, _foodSurface.size.z * _food.lossyScale.z * .48f);
+                if (food)
+                    FoodDisplayShadow.Add(_shelfModels[slot], _foodSurfaceY, key - 5);
+            }
+
+            if (_fridgeShelfMesh == null || _fridgeStockVersion == Inventory.Version)
+                return;
+
+            _fridgeStockVersion = Inventory.Version;
+            for (int i = 0; i < _fridgeModels.Length; i++)
+            {
+                IngredientType ingredient = (IngredientType)i;
+                bool stored = Inventory.GetStorageCount(ingredient) > 0;
+                if (stored && _fridgeModels[i] == null)
+                {
+                    int shelf = i % FridgeShelfHeights.Length;
+                    int column = i / FridgeShelfHeights.Length;
+                    Vector3 position = _fridgeShelfMesh.TransformPoint(new Vector3(FridgeShelfColumns[column], FridgeShelfHeights[shelf], .123f));
+                    _fridgeModels[i] = CreateStockModel(InventoryKey(i), _fridge, position, .22f, "FridgeItem" + (i + 1));
+                }
+
+                if (_fridgeModels[i] != null)
+                    _fridgeModels[i].SetActive(stored);
+            }
+        }
+
+        private GameObject CreateStockModel(int key, Transform parent, Vector3 position, float size, string modelName, float yaw = 0f)
+        {
+            GameObject prefab = ItemVisual(key);
+            if (prefab == null)
+                return null;
+
+            GameObject model = CreateHeldVisual(prefab, _insideRoom);
+            model.name = modelName;
+            model.transform.localScale *= size / HeldVisualSize * ItemVisualScale(key);
+            model.transform.SetPositionAndRotation(position, parent.rotation * Quaternion.Euler(0f, yaw, 0f));
+            Bounds bounds = CookingProps.Measure(model.transform);
+            model.transform.position += position - new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            model.transform.SetParent(parent, true);
+            return model;
+        }
+
+        private void RefreshCookingEffects()
+        {
+            bool timersAdvance = _clock.CanAdvanceTimers;
+            for (int i = 0; i < _indoorEffects.Length; i++)
+            {
+                bool indoorWheel = _wheel == Wheel.Cook && _wheelCook == i;
+                _indoorEffects[i]?.Refresh(Stock.State.Inside[i], IsInside, indoorWheel, timersAdvance);
+
+                OutdoorCook cook = Stock.State.SkewerCooks[i];
+                int menu = cook.Selection - 1;
+                bool outdoorWheel = _wheel == Wheel.Outdoor && _wheelCook == i;
+                bool canCook = timersAdvance && cook.Started && Stock.IsSkewerUnlocked(menu) && Stock.HasSkewerDisplayRoom(menu);
+                OutdoorRecipe recipe = cook.Started ? Stock.Skewer(menu) : null;
+                _grillEffects[i]?.Refresh(cook, recipe, outdoorWheel, !IsInside, canCook);
+            }
         }
 
         private void RefreshHandVisual()
         {
-            if (_insideHand == null || Hand == _shownHand)
+            if (_insideHand == null || (Hand == _shownHand && Stock.SecondHand == _shownSecondHand))
                 return;
 
             _shownHand = Hand;
+            _shownSecondHand = Stock.SecondHand;
             InsideMotor.SetCarryPose(Hand >= 0);
             _loader.PlayerBody.GetComponent<PlayerMotor>().SetCarryPose(Hand >= 0);
 
@@ -2306,20 +2623,16 @@ namespace HamPocha.Gameplay
                 Destroy(_outsideHeldVisual);
             }
 
+            if (_insideSecondVisual != null)
+            {
+                _insideSecondVisual.SetActive(false);
+                Destroy(_insideSecondVisual);
+            }
+
             if (Hand < 0)
                 return;
 
-            GameObject prefab;
-
-            if (HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
-                prefab = Stock.Recipe(Hand - 5).Visual;
-            else
-            {
-                int ingredient = (int)HamPocha.Gameplay.Inventory.KeyIngredient(Hand);
-                GameObject[] visuals = Sales.Catalog.IngredientVisuals;
-
-                prefab = visuals != null && ingredient < visuals.Length ? visuals[ingredient] : null;
-            }
+            GameObject prefab = ItemVisual(Hand);
 
             if (prefab == null)
             {
@@ -2328,11 +2641,35 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            _insideHeldVisual = CreateHeldVisual(prefab, _insideHand);
-            _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand);
+            _insideHeldVisual = CreateHeldVisual(prefab, _insideHand, ItemVisualScale(Hand));
+            _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand, ItemVisualScale(Hand));
+            if (Stock.SecondHand < 0)
+                return;
+
+            GameObject second = ItemVisual(Stock.SecondHand);
+            if (second == null)
+                return;
+
+            _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
+            _insideHeldVisual.transform.position -= _insideHand.right * .33f;
+            _insideSecondVisual.transform.position += _insideHand.right * .33f;
+            _insideHeldVisual.transform.localScale *= .68f;
+            _insideSecondVisual.transform.localScale *= .68f;
         }
 
-        internal static GameObject CreateHeldVisual(GameObject prefab, Transform anchor)
+        private GameObject ItemVisual(int key)
+        {
+            if (HamPocha.Gameplay.Inventory.IsFoodKey(key))
+                return Stock.Recipe(key - 5)?.Visual;
+
+            int ingredient = (int)HamPocha.Gameplay.Inventory.KeyIngredient(key);
+            GameObject[] visuals = Sales.Catalog.IngredientVisuals;
+            return visuals != null && ingredient < visuals.Length ? visuals[ingredient] : null;
+        }
+
+        private static float ItemVisualScale(int key) => key == InventoryKey((int)IngredientType.Bread) ? BreadVisualScale : 1f;
+
+        internal static GameObject CreateHeldVisual(GameObject prefab, Transform anchor, float sizeFactor = 1f)
         {
             GameObject visual = Instantiate(prefab, anchor, false);
 
@@ -2352,7 +2689,7 @@ namespace HamPocha.Gameplay
             float width = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
 
             if (width > 0f)
-                visual.transform.localScale *= HeldVisualSize / width;
+                visual.transform.localScale *= HeldVisualSize * sizeFactor / width;
 
             return visual;
         }
@@ -2362,6 +2699,8 @@ namespace HamPocha.Gameplay
             if (!HasWheel)
                 return;
 
+            if (IsFridgeWheel)
+                _fridgeDoor?.SetOpen(false);
             _wheel = Wheel.None;
             _hud.CloseWheel();
             _loader.RefreshKitchenControl();
@@ -2455,6 +2794,14 @@ namespace HamPocha.Gameplay
                 TryStartVisit(freeSlot);
         }
 
+        private int PendingMenuCount(int menu)
+        {
+            int count = 0;
+            foreach (KitchenOrder order in Stock.State.Orders)
+                if (order.Menu == menu && order.Phase >= 1 && order.Phase <= 3) count++;
+            return count;
+        }
+
         private bool TryStartVisit(int slot)
         {
             int menu = -1;
@@ -2471,9 +2818,13 @@ namespace HamPocha.Gameplay
             else
             {
                 int available = 0;
+                int availableMenus = 0;
 
                 for (int i = 0; i < 7; i++)
-                    if (Stock.CanOffer(i) && Random.Range(0, ++available) == 0)
+                    if (Stock.CanOffer(i)) availableMenus++;
+
+                for (int i = 0; i < 7; i++)
+                    if (Stock.CanOffer(i) && (availableMenus == 1 || PendingMenuCount(i) < 2) && Random.Range(0, ++available) == 0)
                         menu = i;
             }
 
@@ -2657,9 +3008,7 @@ namespace HamPocha.Gameplay
 
             if (order.Phase == 2)
             {
-                order.Phase = 3;
-                order.Remaining = _timing.FoodWaitSeconds;
-                order.Sequence = ++Stock.State.Sequence;
+                AcceptIndoorOrder(order);
                 Sfx.Play(SfxCue.Confirm);
                 PlayInteractionMotion();
                 LogAction("order_accept", true);
@@ -2667,8 +3016,13 @@ namespace HamPocha.Gameplay
             else if (order.Phase == 3 && HamPocha.Gameplay.Inventory.IsFoodKey(Hand))
             {
                 bool correct = Hand == order.Menu + 5;
+                if (!correct && TutorialUi.Current?.ProtectsStarterStock == true && KitchenStock.IsStarterFood(Hand))
+                {
+                    LogAction("tutorial_wrong_food_kept");
+                    return;
+                }
 
-                Stock.State.Hand = -1;
+                Stock.UseFirstHand();
                 PlayInteractionMotion();
                 Leave(slot, order, correct ? OrderOutcome.Served : OrderOutcome.WrongFood);
 
@@ -2685,6 +3039,13 @@ namespace HamPocha.Gameplay
                     TutorialUi.Current?.OnWrongDelivery();
                 }
             }
+        }
+
+        private void AcceptIndoorOrder(KitchenOrder order)
+        {
+            order.Phase = 3;
+            order.Remaining = _timing.FoodWaitSeconds;
+            order.Sequence = ++Stock.State.Sequence;
         }
 
         private void CloseOrders()
@@ -2729,6 +3090,16 @@ namespace HamPocha.Gameplay
                 Debug.Log("[UI] event=kitchen_wheel result=closed reason=business_summary", this);
             }
 
+            for (int i = 0; i < Stock.State.Inside.Length; i++)
+                Stock.ReleaseStaffCook(i);
+            Stock.State.StaffSaleWait = 0f;
+            foreach (OutdoorCook cook in Stock.State.SkewerCooks)
+            {
+                cook.StaffWait = 0f;
+                cook.LastStaffMenu = 0;
+            }
+            Stock.State.LastStaffGrill = 0;
+            ResetStaffRoute();
             CloseOrders();
             Stock.CancelSkewerCooks();
         }
@@ -2806,13 +3177,8 @@ namespace HamPocha.Gameplay
             if (_counter == null)
                 return;
 
-            Transform visual = _counter.Find("DisplayVisual");
-            Renderer[] renderers = visual == null ? System.Array.Empty<Renderer>() : visual.GetComponentsInChildren<Renderer>();
-
-            _displaySurface = renderers.Length == 0 ? _counter.position.y + .5f : renderers[0].bounds.max.y;
-
-            foreach (Renderer renderer in renderers)
-                _displaySurface = Mathf.Max(_displaySurface, renderer.bounds.max.y);
+            Renderer grate = _counter.Find("DisplayVisual/GrillTop")?.GetComponent<Renderer>();
+            _displaySurface = grate != null ? grate.bounds.max.y : _counter.position.y + .5f;
         }
 
         private void RefreshDisplayModels()
@@ -2856,51 +3222,34 @@ namespace HamPocha.Gameplay
                 GameObject prefab = IsSkewerItem(key) ? Stock.Skewer(key - SkewerKeyStart)?.Visual : Stock.Recipe(key - 5).Visual;
 
                 _displayModelKeys[i] = key;
-                _displayModels[i] = prefab == null ? null : AddDisplayModel(prefab, i);
+                _displayModels[i] = AddDisplayModel(prefab, i);
+                int atlasItem = IsSkewerItem(key) ? 7 + key - SkewerKeyStart : key - 5;
+                FoodDisplayShadow.Add(_displayModels[i], _displaySurface, atlasItem);
             }
         }
 
         private GameObject AddDisplayModel(GameObject prefab, int slot)
         {
-            GameObject model = Instantiate(prefab, _counter, false);
-
-            model.name = prefab.name;
-            model.transform.rotation = _counter.rotation;
-
-            Vector3 parentScale = _counter.lossyScale;
-
-            model.transform.localScale = Vector3.Scale(model.transform.localScale, new Vector3(1f / parentScale.x, 1f / parentScale.y, 1f / parentScale.z));
-
-            Vector3 target = _counter.position + _counter.forward * ((slot - 2.5f) * .25f);
-
-            target.y = _displaySurface;
-
-            model.transform.position = target;
-
-            Renderer[] renderers = model.GetComponentsInChildren<Renderer>();
-
-            if (renderers.Length == 0)
-                return model;
-
-            Bounds bounds = renderers[0].bounds;
-
-            foreach (Renderer renderer in renderers)
-                bounds.Encapsulate(renderer.bounds);
-
-            float width = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-
-            if (width <= 0f)
-                return model;
-
-            float scale = .23f / width;
-
-            model.transform.localScale *= scale;
-
-            Vector3 baseCenter = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
-
-            model.transform.position += (target - baseCenter) * scale;
-
+            if (prefab == null)
+                return null;
+            const float slotSpacing = .28f;
+            Vector3 target = _counter.position + _counter.forward * ((slot - 2.5f) * slotSpacing);
+            target.y = _displaySurface + .006f;
+            GameObject model = CookingProps.Place(prefab, _counter.parent, target, _counter.rotation, .27f, prefab.name);
+            FitDisplayDepth(model, target, _counter.rotation, slotSpacing - .015f);
+            model.transform.SetParent(_counter, true);
             return model;
+        }
+
+        private static void FitDisplayDepth(GameObject model, Vector3 bottom, Quaternion rotation, float maxDepth)
+        {
+            if (model == null || !CookingProps.TryMeasureFootprint(model.transform, rotation, out Bounds bounds) || bounds.size.z <= maxDepth)
+                return;
+
+            float scale = maxDepth / bounds.size.z;
+            Transform item = model.transform;
+            item.localScale *= scale;
+            item.position += (bottom - item.position) * (1f - scale);
         }
 
         public Vector3 DisplayApproach

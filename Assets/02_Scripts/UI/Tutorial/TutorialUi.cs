@@ -15,12 +15,11 @@ namespace HamPocha.UI
     public partial class TutorialUi : MonoBehaviour
     {
         private const int CheckSummaryTip = 20;
-        private const float GuideBottom = 18f;
-        private const float GuideMinHeight = 196f;
-        private const float GuideTextPadding = 32f;
+        private const float GuideTop = 116f;
+        private const float GuideWidth = 610f;
+        private const float GuideMinHeight = 116f;
+        private const float GuideTextPadding = 18f;
         private const int GuidePageLimit = 2;
-        private const float GuideLeft = .215f;
-        private const float GuideRight = .75f;
         private const float CursorSize = 91.2f;
         private const float WaypointCursorSize = CursorSize * 1.3f;
         private const float CursorNearHeight = 28.8f;
@@ -42,15 +41,12 @@ namespace HamPocha.UI
         {
             None,
             ForestTravel,
-            ForestExit,
             MarketTravel,
             WrongDelivery,
             SleepTooEarly,
-            FirstDayClosing,
             SleepReturn,
             VillageDeparture,
-            ForestDeparture,
-            NoonOpening
+            ForestDeparture
         }
 
         private static readonly string FirstForestName = ForestEntryUi.ForestEntryTitle(SceneType.Forest01);
@@ -78,7 +74,14 @@ namespace HamPocha.UI
         private GameObject _root;
         private PanelMotion _guide;
         private CanvasGroup _guideGroup;
-        private RectTransform _guideMascot;
+        private const float MentorTextWidthRatio = .62f;
+        private RectTransform _actionGuide;
+        private RectTransform _mentorPlate;
+        private RectTransform _mentorMascot;
+        private Material _mentorBadgeMaterial;
+        private float _mentorBadgeAspect = 416f / 155f;
+        private Text _actionMessage;
+        private Text _nextCaption;
         private string _guideCopy = "";
         private float _guideWidth;
         private readonly List<string> _guidePages = new List<string>();
@@ -99,16 +102,16 @@ namespace HamPocha.UI
         private TutorialButtonFocus _joystickFocus;
         private TutorialTouch _joystickTouch;
         private ForestEntryUi _entryUi;
-        private ForestRegrowth _gatherRegion;
         private ForestPortal _exit;
         private Text _message;
-        private TutorialGatherPanel _quest;
         private Button _next;
         private RectTransform _cursor;
         private RectTransform _hud;
         private Selectable[] _hudControls;
         private RectTransform _sprintControl;
         private readonly List<Rect> _markerObstacles = new List<Rect>();
+        private readonly List<Rect> _mentorObstacles = new List<Rect>();
+        private readonly List<Renderer> _mentorRenderers = new List<Renderer>();
         private readonly Vector3[] _uiCorners = new Vector3[4];
         private RectTransform _uiTarget;
         private Transform _worldTarget;
@@ -120,17 +123,14 @@ namespace HamPocha.UI
         private ForestPortal _homeEntrance;
         private PlayerWorldInteraction _interaction;
         private int _shownStep = -1;
-        private int _questVersion = -1;
         private SceneType _region;
         private bool _hasRegion;
         private bool _panning;
-        private bool _forestPreviewShown;
         private bool _outdoorPreviewShown;
         private bool _openingReminder;
         private bool _lessonNotice;
         private Transform _exhibit;
         private Camera _exhibitCamera;
-        private HarvestTarget _forestFocusTarget;
         private HomePlacementHud _homePlacement;
         private VillageSceneController _villageHud;
         private MinimapHud _minimap;
@@ -356,8 +356,6 @@ namespace HamPocha.UI
                 + VillageTip
                 + MarketRoute
                 + ForestRoute
-                + ForestCollect
-                + CollectAll
                 + ForestReturn
                 + FirstSale
                 + GrowthMenu
@@ -366,7 +364,6 @@ namespace HamPocha.UI
                 + UnlockTip
                 + FinishTip
                 + HelpTip
-                + FirstDaySprintTip
                 + string.Join(" ", PochaKitchen.BusinessTips)
                 + ForestEntryCopy + "확인 모든 재료 모으기 나가기 버튼을 눌러 마을로 돌아가세요. 표시된 출구로 이동해 마을로 돌아가세요. "
                 + Inventory.GetIngredientName(IngredientType.Carrot)
@@ -377,8 +374,6 @@ namespace HamPocha.UI
         private const string VillageTip = "여기가 마을이에요. 포차 위치를 둘러볼게요.";
         private const string MarketRoute = PochaTravelCopy + " / 포차 가까이에서 상호작용하면 안으로 들어갈 수 있어요";
         private const string ForestRoute = ForestTravelCopy;
-        private const string ForestCollect = "미니맵에는 출입구와 재료, 몬스터 위치가 보여요. 지도를 터치하면 접히고 버튼으로 다시 펼 수 있어요. 밤에 숲에 들어오면 몬스터가 난폭해져요.";
-        private const string CollectAll = "당근에 다가가 상호작용으로 채집하세요. 크루상을 공격하면 빵을 얻을 수 있어요. 미니맵 아래의 목표 수량을 모두 채워 보세요.";
         private const string ForestReturn = "재료를 모두 모았어요! 표시된 출구로 이동한 뒤 포차로 돌아가세요.";
         private const string FirstSale = "첫 실내 서빙을 마쳤어요! 주문한 음식을 건네면 골드와 판매 경험치를 받아요.";
         private const string GrowthMenu = "성장·해금 메뉴를 열어 당근 수프를 강화해보세요.";
@@ -420,6 +415,7 @@ namespace HamPocha.UI
 
             text.font = UiSkin.FontFor(_cookingUi.TutorialFont);
             text.fontSize = 18;
+            text.fontStyle = FontStyle.Normal;
             text.color = Color.white;
             text.alignment = TextAnchor.MiddleCenter;
             text.raycastTarget = false;
@@ -471,10 +467,8 @@ namespace HamPocha.UI
             _confirmFocus = new TutorialButtonFocus(buttonFocus);
             _joystickFocus = new TutorialButtonFocus(buttonFocus);
 
-            RectTransform box = CreateRect("Guide", root, new Vector2(GuideLeft, 0), Vector2.up * GuideBottom, new Vector2(0, GuideMinHeight));
-
-            box.anchorMax = new Vector2(GuideRight, 0);
-            box.pivot = new Vector2(.5f, 0f);
+            RectTransform box = CreateRect("Guide", root, new Vector2(.5f, 1f), Vector2.down * GuideTop, new Vector2(GuideWidth, GuideMinHeight));
+            box.pivot = new Vector2(.5f, 1f);
 
             _guide = PanelMotion.Attach(box.gameObject, box);
             _guideGroup = box.GetComponent<CanvasGroup>();
@@ -484,18 +478,19 @@ namespace HamPocha.UI
             UiSkin skin = UiSkin.Load();
 
             UiSkin.SetNoticeArtwork(background, skin);
+            BuildActionGuide(root, skin);
             _message = Label("Message", box, Vector2.zero, Vector2.zero, Vector2.zero);
             _message.rectTransform.anchorMax = Vector2.one;
-            _message.rectTransform.offsetMin = new Vector2(56, GuideTextPadding);
-            _message.rectTransform.offsetMax = new Vector2(-216, -GuideTextPadding);
+            _message.rectTransform.offsetMin = new Vector2(112, GuideTextPadding);
+            _message.rectTransform.offsetMax = new Vector2(-176, -GuideTextPadding);
             _message.alignment = TextAnchor.MiddleLeft;
             _message.color = UiSkin.Ink;
-            _message.fontSize = 32;
+            _message.fontSize = 30;
             _message.resizeTextForBestFit = false;
             _message.horizontalOverflow = HorizontalWrapMode.Overflow;
             _message.verticalOverflow = VerticalWrapMode.Truncate;
 
-            RectTransform next = CreateRect("Continue", box, Vector2.right, new Vector2(-111, 45), new Vector2(154, 59) * 1.1f);
+            RectTransform next = CreateRect("Continue", box, new Vector2(1f, .5f), new Vector2(-92, 0), new Vector2(150, 60));
             Image image = next.gameObject.AddComponent<Image>();
 
             image.color = new Color(.28f, .43f, .23f);
@@ -503,19 +498,21 @@ namespace HamPocha.UI
             _next = next.gameObject.AddComponent<Button>();
             _next.targetGraphic = image;
 
-            Text caption = Label("Caption", next, new Vector2(.5f, .5f), Vector2.zero, new Vector2(128, 42));
-
-            caption.text = "확인";
+            _nextCaption = Label("Caption", next, new Vector2(.5f, .5f), Vector2.zero, new Vector2(140, 42));
+            _nextCaption.fontSize = 23;
+            _nextCaption.text = "확인";
 
             if (skin != null)
             {
                 UiSkin.SetDialogButton(_next, skin.GreenButton);
             }
 
+            _nextCaption.fontSize = 23;
             _next.onClick.AddListener(Continue);
-            _guideMascot = UiSkin.AddGuideMascot(box, skin);
-            _quest = new TutorialGatherPanel(root, skin, UiSkin.FontFor(_cookingUi.TutorialFont), FindObjectOfType<InventoryHud>());
-            _quest.Card.SetSiblingIndex(shade.GetSiblingIndex());
+            AddGuideIcon(box, skin);
+            // 구 저장의 진행 코드는 유지하되 안내 카드는 조작을 받지 않는다.
+            foreach (Graphic graphic in box.GetComponentsInChildren<Graphic>(true))
+                graphic.enabled = false;
             box.SetAsLastSibling();
 
             Sprite cursor = Resources.Load<Sprite>("TutorialCursor");
@@ -534,6 +531,457 @@ namespace HamPocha.UI
 
             BuildSkipControls(root, skin);
         }
+
+        private void BuildActionGuide(RectTransform root, UiSkin skin)
+        {
+            _actionGuide = CreateRect("Mentor", root, Vector2.one * .5f, Vector2.zero, Vector2.zero);
+            if (skin?.HappyHamster != null)
+                _mentorMascot = CreateMentorMascot(_actionGuide, skin.HappyHamster);
+
+            // 배경을 햄스터 다음에 그려 얼굴 아랫부분이 카드 뒤에 가려지게 한다.
+            _mentorPlate = CreateRect("MentorBadge", _actionGuide, Vector2.zero, Vector2.zero, Vector2.zero);
+            _mentorPlate.anchorMax = Vector2.one;
+            Image face = _mentorPlate.gameObject.AddComponent<Image>();
+            face.sprite = skin?.LockBadge;
+            face.preserveAspect = true;
+            face.raycastTarget = false;
+            if (face.sprite != null)
+            {
+                _mentorBadgeAspect = face.sprite.rect.width / face.sprite.rect.height;
+                Shader shader = Resources.Load<Shader>("MentorBadge");
+                if (shader != null)
+                {
+                    _mentorBadgeMaterial = new Material(shader);
+                    _mentorBadgeMaterial.SetFloat("_Blue", 1f);
+                    face.material = _mentorBadgeMaterial;
+                }
+            }
+            else
+            {
+                UiSkin.SetRoundedArtwork(face, skin?.NoticeShape, 22f);
+                face.color = new Color32(116, 170, 236, 255);
+            }
+
+            _actionMessage = Label("Action", _mentorPlate, Vector2.one * .5f, Vector2.zero, Vector2.zero);
+            _actionMessage.fontSize = 26;
+            _actionMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _actionMessage.verticalOverflow = VerticalWrapMode.Truncate;
+            _actionGuide.gameObject.SetActive(false);
+        }
+
+        private static RectTransform CreateMentorMascot(RectTransform guide, Sprite sprite)
+        {
+            RectTransform mascot = HudLayout.Icon("Hamster", guide, Vector2.zero, Vector2.zero, sprite).rectTransform;
+            mascot.anchorMin = mascot.anchorMax = new Vector2(.5f, 1f);
+            return mascot;
+        }
+
+        private void AddGuideIcon(RectTransform card, UiSkin skin)
+        {
+            RectTransform icon = UiSkin.AddGuideMascot(card, skin);
+            if (icon == null)
+                return;
+            icon.anchorMin = icon.anchorMax = new Vector2(0f, .5f);
+            icon.sizeDelta = new Vector2(74f, 74f);
+            icon.anchoredPosition = new Vector2(49f, 0f);
+        }
+
+        private bool _actionGuideRequested;
+        private Transform _mentorFocusTarget;
+        private Transform[] _mentorFocusGroup;
+        private Camera _mentorFocusCamera;
+        private RectTransform _mentorGuestBadge;
+        private MentorPointer _mentorHand;
+        private MentorPointer _mentorSecond;
+        private MentorPointer _mentorJoystick;
+        private UnityEngine.Object _mentorAnchorTarget;
+        private Vector2 _mentorAnchorOffset;
+        private Rect _mentorAnchorSafeArea;
+
+        private struct MentorPointer
+        {
+            internal int Frame;
+            internal Rect Bounds;
+            internal float Lift;
+            internal float VerticalTravel;
+
+            internal bool Shown => Frame == Time.frameCount && Bounds.width > 0f;
+        }
+
+        private void ShowActionGuide(string copy)
+        {
+            _actionGuideRequested = !string.IsNullOrEmpty(copy);
+            if (!_actionGuideRequested)
+                return;
+
+            if (_actionMessage.text != copy)
+            {
+                _actionMessage.text = copy;
+                float width = Mathf.Clamp(Mathf.Ceil(_actionMessage.preferredWidth / MentorTextWidthRatio), 224f, 420f);
+                float height = width / _mentorBadgeAspect;
+                float overhang = FitMentorMascot(width);
+                _actionGuide.sizeDelta = new Vector2(width, height + overhang);
+                _mentorPlate.offsetMax = Vector2.down * overhang;
+                _actionMessage.rectTransform.anchoredPosition = Vector2.down * (height * .095f);
+                _actionMessage.rectTransform.sizeDelta = new Vector2(width * MentorTextWidthRatio, height * .49f);
+                Debug.Log($"[UI] event=tutorial_action result=shown round={FirstDayRound}", this);
+            }
+        }
+
+        private float FitMentorMascot(float badgeWidth)
+        {
+            if (_mentorMascot == null)
+                return 0f;
+
+            float scale = badgeWidth / RegionLockUi.BadgeWidth;
+            float size = RegionLockUi.BadgeMascotSize * scale;
+            _mentorMascot.sizeDelta = Vector2.one * size;
+            _mentorMascot.anchoredPosition = Vector2.down * (size * .5f);
+            return size * .5f + RegionLockUi.BadgeMascotRise * scale;
+        }
+
+        private void PositionActionGuide()
+        {
+            MentorPointer pointer = _mentorHand.Shown ? _mentorHand : _mentorSecond;
+            if (!pointer.Shown)
+                pointer = _mentorJoystick;
+            if (_actionGuide == null || !_actionGuideRequested || _panning || _skipDialog.IsOpen
+                || _root == null || !_root.activeSelf || !pointer.Shown || IsMentorPanelOpening())
+            {
+                _mentorAnchorTarget = null;
+                if (_actionGuide != null)
+                    _actionGuide.gameObject.SetActive(false);
+
+                return;
+            }
+
+            Camera eventCamera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
+            Rect safe = Screen.safeArea;
+            float scale = _canvas.scaleFactor;
+            Rect hand = pointer.Bounds;
+            Vector2 half = _actionGuide.sizeDelta * (.5f * scale);
+            float gap = 10f * scale;
+            bool world = TryMentorWorldAnchor(safe, out Vector2 origin);
+            float verticalTravel = world ? 8f * scale : pointer.VerticalTravel;
+            Vector2 sweep = half + Vector2.up * verticalTravel;
+            Vector2 padding = sweep + Vector2.one * gap;
+            Vector2 min = Vector2.Min(safe.min + padding, safe.center);
+            Vector2 max = Vector2.Max(safe.max - padding, safe.center);
+
+            if (_mentorGuestBadge != null)
+            {
+                Rect badge = ScreenRect(_mentorGuestBadge, eventCamera);
+                Vector2 corner = new Vector2(badge.xMax + half.x + gap, badge.center.y + sweep.y + gap);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, corner)), pointer.Lift, eventCamera);
+                return;
+            }
+
+            if (world && FirstDayRound == 99 && _region == SceneType.Village && _worldTarget == _homeEntrance?.transform)
+            {
+                Vector2 roof = origin + new Vector2(-136f, 95f) * scale;
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, roof)), (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale, eventCamera);
+                return;
+            }
+
+            if (world && _region == SceneType.Village && _worldTarget == _market?.InteractionPoint
+                && _market.EntryGuidePoint != null)
+            {
+                Vector3 entrance = _mentorFocusCamera.WorldToScreenPoint(_market.EntryGuidePoint.position);
+                if (entrance.z > 0f && safe.Contains(entrance))
+                {
+                    Vector2 center = Vector2.Max(min, Vector2.Min(max, entrance));
+                    ShowMentorAt(center, (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale, eventCamera);
+                    return;
+                }
+            }
+
+            if (_uiTarget != null && _uiTarget == _contentUi?.TutorialTarget(false))
+            {
+                Rect growth = ScreenRect(_uiTarget, eventCamera);
+                RectTransform bagControl = InventoryHud.BagControl;
+                Rect bag = growth;
+                if (bagControl != null && bagControl.gameObject.activeInHierarchy)
+                    bag = ScreenRect(bagControl, eventCamera);
+
+                float left = Mathf.Min(bag.center.x, growth.xMin - half.x - gap);
+                Vector2 aboveBag = new Vector2(left, bag.yMax + sweep.y + gap);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, aboveBag)), pointer.Lift, eventCamera);
+                return;
+            }
+
+            if (_uiTarget != null && _uiTarget == _homePlacement?.TutorialPlaceButton)
+            {
+                Rect place = ScreenRect(_uiTarget, eventCamera);
+                Vector2 beside = new Vector2(place.xMax + half.x + 30f * scale, place.center.y + 27f * scale);
+                ShowMentorAt(Vector2.Max(min, Vector2.Min(max, beside)), pointer.Lift, eventCamera);
+                return;
+            }
+
+            UnityEngine.Object target = world ? _mentorFocusTarget : _uiTarget;
+            if (!world)
+                origin = hand.center;
+            else
+                hand.center = origin - Vector2.up * (70f * scale);
+
+            float lift = world ? (1f - 2f * CursorPulse(Time.unscaledTime)) * 8f * scale : pointer.Lift;
+            if (target != null && target == _mentorAnchorTarget && safe == _mentorAnchorSafeArea)
+            {
+                Vector2 fixedCenter = Vector2.Max(min, Vector2.Min(max, origin + _mentorAnchorOffset));
+                ShowMentorAt(fixedCenter, lift, eventCamera);
+                return;
+            }
+
+            CollectMarkerObstacles(eventCamera);
+            CollectMentorObstacles(eventCamera, gap);
+
+            Vector2 best = hand.center;
+            float bestCost = float.PositiveInfinity;
+            float nearSide = half.x * .55f + hand.width * .15f;
+            float farSide = half.x + hand.width * .5f + gap;
+            float above = sweep.y + hand.height * .5f + gap;
+            bool closing = FirstDayRound is 104 or CloseSalesRound && !_station.SummaryPending;
+            // 빈 방향은 손가락의 왕복 범위를 기준으로 고르고, 카드는 같은 박자에 세로로만 움직인다.
+            for (int i = 0; i < 8; i++)
+            {
+                float side = i < 2 || i >= 6 ? nearSide : farSide;
+                float rise = above;
+                if (i is 4 or 5)
+                    rise = hand.height * .25f + gap;
+                else if (i >= 6)
+                    rise = -above;
+
+                Vector2 desired = hand.center + new Vector2(i % 2 == 0 ? -side : side, rise);
+                float preference = closing && i < 6 ? 2f : i / 2 * .28f;
+                TryMentorPosition(desired, sweep, min, max, hand.center, farSide, preference, ref best, ref bestCost);
+            }
+
+            // 닉네임 창이나 원형 메뉴가 넓으면 위쪽 높이를 유지한 채 창 옆의 빈 공간을 찾는다.
+            float upperY = Mathf.Clamp(hand.center.y + above, min.y, max.y);
+            foreach (Rect obstacle in _mentorObstacles)
+            {
+                if (closing)
+                    break;
+
+                float higher = obstacle.yMax + sweep.y + gap;
+                if (higher > upperY && higher <= max.y)
+                {
+                    TryMentorPosition(new Vector2(hand.center.x - nearSide, higher), sweep, min, max, hand.center, farSide, .13f, ref best, ref bestCost);
+                    TryMentorPosition(new Vector2(hand.center.x + nearSide, higher), sweep, min, max, hand.center, farSide, .13f, ref best, ref bestCost);
+                }
+
+                if (obstacle.yMax <= upperY - sweep.y || obstacle.yMin >= upperY + sweep.y)
+                    continue;
+
+                float left = obstacle.xMin - sweep.x - gap;
+                float right = obstacle.xMax + sweep.x + gap;
+                if (left >= min.x && left < hand.center.x - nearSide)
+                    TryMentorPosition(new Vector2(left, upperY), sweep, min, max, hand.center, farSide, .23f, ref best, ref bestCost);
+                if (right <= max.x && right > hand.center.x + nearSide)
+                    TryMentorPosition(new Vector2(right, upperY), sweep, min, max, hand.center, farSide, .23f, ref best, ref bestCost);
+            }
+
+            _mentorAnchorTarget = target;
+            _mentorAnchorSafeArea = safe;
+            _mentorAnchorOffset = best - origin;
+            ShowMentorAt(best, lift, eventCamera);
+        }
+
+        private bool IsMentorPanelOpening()
+        {
+            PanelMotion panel = _uiTarget != null ? _uiTarget.GetComponentInParent<PanelMotion>() : null;
+            return panel != null && panel.IsOpen && !panel.IsFullyShown;
+        }
+
+        private bool TryMentorWorldAnchor(Rect safe, out Vector2 anchor)
+        {
+            anchor = Vector2.zero;
+            if (_mentorFocusTarget == null || _mentorFocusCamera == null || _firstDayCookingWait)
+                return false;
+
+            Vector3 projected = _mentorFocusCamera.WorldToScreenPoint(GetWaypointCenter(_mentorFocusTarget));
+            anchor = projected;
+            return projected.z > 0f && safe.Contains(anchor);
+        }
+
+        private void ShowMentorAt(Vector2 center, float lift, Camera eventCamera)
+        {
+            Vector2 position = center + Vector2.up * lift;
+            _actionGuide.localPosition = ScreenToLocal((RectTransform)_actionGuide.parent, position, eventCamera);
+            if (!_actionGuide.gameObject.activeSelf)
+                _actionGuide.gameObject.SetActive(true);
+        }
+
+        private void TryMentorPosition(Vector2 desired, Vector2 sweep, Vector2 min, Vector2 max, Vector2 anchor, float distance,
+            float preference, ref Vector2 best, ref float bestCost)
+        {
+            Vector2 center = Vector2.Max(min, Vector2.Min(max, desired));
+            Rect card = new Rect(center - sweep, sweep * 2f);
+            float cost = preference + ((desired - center).magnitude * .35f + (center - anchor).magnitude * .35f) / Mathf.Max(1f, distance);
+            cost += MentorOverlap(card, _mentorObstacles, 6f);
+            cost += MentorOverlap(card, _markerObstacles, .7f);
+            if (cost < bestCost)
+            {
+                best = center;
+                bestCost = cost;
+            }
+        }
+
+        private void CollectMentorObstacles(Camera eventCamera, float gap)
+        {
+            _mentorObstacles.Clear();
+            if (_mentorHand.Shown)
+                _mentorObstacles.Add(_mentorHand.Bounds);
+            if (_mentorSecond.Shown)
+                _mentorObstacles.Add(_mentorSecond.Bounds);
+            if (_mentorJoystick.Shown)
+                _mentorObstacles.Add(_mentorJoystick.Bounds);
+
+            RectTransform nickname = _loader.NeedsHomeNickname ? _villageHud?.TutorialNicknameCard : null;
+            bool notice = _guide.IsOpen && _next.gameObject.activeSelf;
+            AddMentorUiObstacle(nickname, eventCamera);
+            AddMentorUiObstacle(FocusedControl(notice), eventCamera);
+            AddMentorUiObstacle((RectTransform)_skipButton.transform, eventCamera);
+            if (notice)
+                AddMentorUiObstacle(_firstDayNoticeFocus, eventCamera);
+            if (_mentorSecond.Shown)
+                AddMentorUiObstacle(FirstDayRound > 0 ? _firstDaySecond : KitchenConfirmFocus, eventCamera);
+            if (_mentorJoystick.Shown)
+                AddMentorUiObstacle(WheelJoystickTarget(notice), eventCamera);
+
+            PochaKitchen kitchen = PochaKitchen.Current;
+            RectTransform[] slots = kitchen?.TutorialWheelSlots;
+            if (slots != null)
+                foreach (RectTransform slot in slots)
+                    AddMentorUiObstacle(slot, eventCamera);
+            bool inside = kitchen != null && kitchen.IsInside;
+            Camera activeCamera = inside ? kitchen.InteriorCamera : _camera;
+            Rigidbody player = inside ? kitchen.InsideBody : _loader.PlayerBody;
+            if (player != null)
+                AddMentorWorldObstacle(player.transform, activeCamera, gap);
+
+            if (_mentorGuestBadge != null)
+            {
+                // 주문 표시는 손님 머리 위에 있다. 배지와 그 아래 화면 영역을 비운다.
+                Rect badge = ScreenRect(_mentorGuestBadge, eventCamera);
+                _mentorObstacles.Add(badge);
+                float halfWidth = badge.width * .78f;
+                _mentorObstacles.Add(Rect.MinMaxRect(badge.center.x - halfWidth, badge.yMin - badge.height * 1.45f,
+                    badge.center.x + halfWidth, badge.yMin + badge.height * .25f));
+            }
+            else
+            {
+                AddMentorWorldObstacle(_mentorFocusTarget, _mentorFocusCamera, gap);
+            }
+
+            if (_mentorFocusGroup == null)
+                return;
+
+            foreach (Transform target in _mentorFocusGroup)
+                if (target != _mentorFocusTarget)
+                    AddMentorWorldObstacle(target, _mentorFocusCamera, gap);
+        }
+
+        private void AddMentorUiObstacle(RectTransform target, Camera eventCamera)
+        {
+            if (target != null && target.gameObject.activeInHierarchy)
+                _mentorObstacles.Add(ScreenRect(target, eventCamera));
+        }
+
+        private void AddMentorWorldObstacle(Transform target, Camera camera, float gap)
+        {
+            if (target == null || camera == null || !target.gameObject.activeInHierarchy)
+                return;
+
+            target.GetComponentsInChildren(false, _mentorRenderers);
+            Bounds bounds = default;
+            bool found = false;
+            foreach (Renderer renderer in _mentorRenderers)
+            {
+                if (!renderer.enabled || !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)
+                    || renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
+                    continue;
+
+                if (found)
+                    bounds.Encapsulate(renderer.bounds);
+                else
+                    bounds = renderer.bounds;
+                found = true;
+            }
+
+            if (!found && target.TryGetComponent(out Collider collider))
+            {
+                bounds = collider.bounds;
+                found = true;
+            }
+
+            if (!found || camera.WorldToScreenPoint(bounds.center).z <= 0f)
+                return;
+
+            Vector2 min = Vector2.one * float.PositiveInfinity;
+            Vector2 max = Vector2.one * float.NegativeInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+                Vector2 point = camera.WorldToScreenPoint(corner);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+
+            _mentorObstacles.Add(Rect.MinMaxRect(min.x - gap, min.y - gap, max.x + gap, max.y + gap));
+        }
+
+        private static float MentorOverlap(Rect card, List<Rect> obstacles, float priority)
+        {
+            float cost = 0f;
+            foreach (Rect obstacle in obstacles)
+            {
+                if (!card.Overlaps(obstacle))
+                    continue;
+
+                float width = Mathf.Min(card.xMax, obstacle.xMax) - Mathf.Max(card.xMin, obstacle.xMin);
+                float height = Mathf.Min(card.yMax, obstacle.yMax) - Mathf.Max(card.yMin, obstacle.yMin);
+                cost += priority * (.25f + width * height / (card.width * card.height));
+            }
+
+            return cost;
+        }
+
+        private void AdvanceLegacyGuide()
+        {
+            _guideInputResumeAt = 0f;
+            _guidePageIndex = Mathf.Max(0, _guidePages.Count - 1);
+            Continue();
+            _guideInputResumeAt = 0f;
+        }
+
+        private void ShowLegacyMentor()
+        {
+            string copy;
+            switch (State.Step)
+            {
+                case 0: copy = "집 밖으로 나가기"; break;
+                case 1:
+                case 2:
+                case 3: copy = "포차로 이동"; break;
+                case 6:
+                case 7: copy = "꽃바람 숲으로 이동"; break;
+                case 10: copy = "마을로 돌아가기"; break;
+                case 11: copy = "재료 보관하고 개점하기"; break;
+                case 12: copy = "손님 주문 받기"; break;
+                case 13: copy = "조리 메뉴 고르기"; break;
+                case 14: copy = "재료 넣기"; break;
+                case 15: copy = "완성 음식 꺼내기"; break;
+                case 16: copy = "음식 건네기"; break;
+                case 18: copy = "성장 메뉴 열기"; break;
+                case 19: copy = "메뉴 강화하기"; break;
+                default: copy = ""; break;
+            }
+            if (_uiTarget == null)
+                copy = PochaApproachCopy(PochaKitchen.Current, _worldTarget) ?? copy;
+            ShowActionGuide(copy);
+        }
+
 
         private void BuildSkipControls(RectTransform root, UiSkin skin)
         {
@@ -621,8 +1069,8 @@ namespace HamPocha.UI
             _clock.SetTutorialDepartureHold(0);
             _clock.SetTutorialOpeningHold(false);
             _clock.SetTutorialSleepHold(false);
+            _clock.SetTutorialSalesHold(false);
             _clock.SetTutorialPaused(false);
-            _quest.SetVisible(false);
             _root.SetActive(false);
             Debug.Log("[Gameplay] event=tutorial_skip result=confirmed reward=none", this);
         }
@@ -671,14 +1119,15 @@ namespace HamPocha.UI
             if (_loader.IsTutorialMenuPaused)
                 return;
 
+            _guidingHomeColor = false;
             _clock?.SetTutorialOpeningHold(State != null && State.Step < 21 && _session != null && _session.BusinessSequence == 0);
+            _clock?.SetTutorialSalesHold(WaitsForStarterSellout && PochaKitchen.Current?.IsOpen == true);
             _clock?.SetTutorialSleepHold(NeedsTutorialSleepHold());
             _clock?.SetTutorialDepartureHold(TutorialDepartureHour());
 
             if (State == null || State.Step == 21)
             {
                 _root.SetActive(false);
-                _quest.SetVisible(false);
                 _loader.SetTutorialMovementBlocked(false);
 
                 if (_clock != null)
@@ -725,7 +1174,9 @@ namespace HamPocha.UI
             if (skipControl.anchorMax != skipAnchor)
                 skipControl.anchorMin = skipControl.anchorMax = skipAnchor;
 
-            RectTransform growthControl = _contentUi != null ? _contentUi.TutorialTarget(false) : null;
+            RectTransform growthControl = InventoryHud.BagControl;
+            if (growthControl == null || !growthControl.gameObject.activeInHierarchy)
+                growthControl = _contentUi != null ? _contentUi.TutorialTarget(false) : null;
 
             if (growthControl != null)
             {
@@ -733,7 +1184,9 @@ namespace HamPocha.UI
                 Vector3 anchor = skipControl.parent.InverseTransformPoint(skipControl.position) - (Vector3)skipControl.anchoredPosition;
                 float scale = growthControl.lossyScale.x / skipControl.parent.lossyScale.x;
 
-                skipControl.anchoredPosition = (Vector2)(position - anchor) - Vector2.right * (growthControl.rect.width * scale * .5f + skipControl.rect.width * .5f + 12f);
+                Vector2 skipPosition = (Vector2)(position - anchor) - Vector2.right * (growthControl.rect.width * scale * .5f + skipControl.rect.width * .5f + 12f);
+                if (!skipControl.anchoredPosition.Equals(skipPosition))
+                    skipControl.anchoredPosition = skipPosition;
             }
 
             if (_skipDialog.IsOpen)
@@ -747,10 +1200,14 @@ namespace HamPocha.UI
             {
                 _lessonNotice = false;
                 PresentAction(_villageHud?.TutorialNicknameTarget);
+                ShowActionGuide("닉네임 입력");
                 _clock?.SetTutorialPaused(true);
 
                 return;
             }
+
+            if (FirstDayRound == 0 && _guide.IsOpen && _next.gameObject.activeSelf && !_panning)
+                AdvanceLegacyGuide();
 
             if (WaitForNavigationPanels())
                 return;
@@ -777,11 +1234,17 @@ namespace HamPocha.UI
             if (_openingReminder
                 || (_clock != null && _clock.AtTutorialOpeningDeadline && !State.OpeningReminderSeen))
             {
-                _openingReminder = true;
-                SetExhibit(null);
-                PresentLesson("포차로 돌아가 영업을 시작해주세요");
+                if (FirstDayRound == 0)
+                {
+                    _openingReminder = true;
+                    SetExhibit(null);
+                    PresentLesson("포차로 돌아가 영업을 시작해주세요");
+                    return;
+                }
 
-                return;
+                _openingReminder = false;
+                State.OpeningReminderSeen = true;
+                SaveProgress();
             }
 
             if (FirstDayRound > 0)
@@ -799,11 +1262,22 @@ namespace HamPocha.UI
             if (State.Step == 0 && _region == SceneType.Village)
                 MoveTo(1);
 
-            if ((State.Step == 8 || State.Step == 9) && _region != SceneType.Forest01)
+            if (State.Step is >= 7 and <= 10 && SceneLoadManager.IsForest(_region))
             {
-                State.ForestRecoveryPending = !State.CompletedFirstGathering;
-                MoveTo(State.CompletedFirstGathering ? 11 : 7);
+                if (State.Step != 10)
+                {
+                    State.VisitedFirstForest = true;
+                    State.ForestRecoveryPending = false;
+                    MoveTo(10);
+                }
+                _root.SetActive(false);
+                _loader.SetTutorialMovementBlocked(false);
+                _clock?.SetTutorialPaused(false);
+                return;
             }
+
+            if (State.Step is 8 or 9)
+                MoveTo(11);
 
             if (State.Step == 0 && _region == SceneType.Home)
             {
@@ -857,7 +1331,6 @@ namespace HamPocha.UI
                 ShowStep();
 
             RefreshFocus();
-            UpdateQuest();
 
             if (_guide.IsOpen && _next.gameObject.activeSelf)
                 return;
@@ -875,21 +1348,6 @@ namespace HamPocha.UI
                         MoveTo(4);
                     else
                         _uiTarget = AtMarket() ? _input.TutorialInteract : null;
-                    break;
-
-                case 7:
-                    if (_region == SceneType.Forest01)
-                    {
-                        State.VisitedFirstForest = true;
-                        MoveTo(8);
-                    }
-                    break;
-
-                case 9:
-                    if (HarvestComplete())
-                        MoveTo(10);
-                    else
-                        UpdateForestGuide();
                     break;
 
                 case 10:
@@ -925,7 +1383,6 @@ namespace HamPocha.UI
             if (round > 0)
             {
                 navigation |= round is 11 or 12 or 13 or 15 or 16 or 17 or 31 or 32 or 33 or 34 or 35 or 36 or 37 or 56 or 98 or 99 or 100;
-                navigation |= round == OpeningWaitRound && _clock.Hour >= WorldClock.OpeningHour;
                 navigation |= round is >= 38 and <= 89 && PochaKitchen.Current?.IsInside == false;
             }
             else
@@ -959,7 +1416,6 @@ namespace HamPocha.UI
             _guide.SetImmediate(false);
             _next.gameObject.SetActive(false);
             _root.SetActive(false);
-            _quest.SetVisible(false);
             _loader.SetTutorialMovementBlocked(false);
             _clock.SetTutorialPaused(false);
 
@@ -971,6 +1427,7 @@ namespace HamPocha.UI
             if (State == null
                 || State.Step >= 21
                 || State.VisitedFirstForest
+                || StartsInPocha
                 || FirstDayRound <= 0
                 || FirstDayRound > 20
                 || _clock.DayNumber != 1
@@ -999,15 +1456,6 @@ namespace HamPocha.UI
                     return InterruptNotice.ForestDeparture;
             }
 
-            bool away = _loader.CurrentScene == SceneType.Home || SceneLoadManager.IsForest(_loader.CurrentScene);
-
-            if (away
-                && _session.BusinessSequence == 0
-                && _clock.Hour >= WorldClock.OpeningHour
-                && _clock.Hour < WorldClock.SunsetHour
-                && !State.NoonOpeningReminderSeen)
-                return InterruptNotice.NoonOpening;
-
             return InterruptNotice.None;
         }
 
@@ -1022,65 +1470,8 @@ namespace HamPocha.UI
                 || _session.BusinessSequence == 0)
                 return false;
 
-            return state.FirstDayRound is >= 62 and <= 100 or >= 103 and <= 105
+            return state.StartsInPocha || state.FirstDayRound is >= 62 and <= 100 or >= 103 and <= 105
                 || state.FirstDayRound == 0 && state.Step == 20 && state.ClosingLesson is 5 or 6;
-        }
-
-        private void UpdateForestGuide()
-        {
-            HarvestTarget selected = _interaction.TutorialHarvestTarget;
-
-            if (_forestFocusTarget != selected)
-                _forestFocusTarget = null;
-
-            RectTransform button = _input.TutorialInteract;
-
-            if (selected != null
-                && _forestFocusTarget == null
-                && button.gameObject.activeInHierarchy
-                && !_loader.IsUiOpen
-                && !_panning
-                && !(selected.IsMonster ? State.ForestMonsterFocusSeen : State.ForestGatherFocusSeen))
-            {
-                _forestFocusTarget = selected;
-
-                if (selected.IsMonster)
-                    State.ForestMonsterFocusSeen = true;
-                else
-                    State.ForestGatherFocusSeen = true;
-
-                SaveProgress();
-                Debug.Log($"[UI] event=tutorial_forest_focus result=shown kind={(selected.IsMonster ? "monster" : "gather")}", this);
-            }
-
-            _uiTarget = _forestFocusTarget != null ? button : null;
-
-            if (selected == null && State.TutorialMapPractice < 2)
-            {
-                if (_minimap == null)
-                    _minimap = FindObjectOfType<MinimapHud>();
-
-                _uiTarget = _minimap?.TutorialControl;
-            }
-        }
-
-        internal void OnForestGuideUsed(HarvestTarget target)
-        {
-            if (FirstDayRound == 30)
-            {
-                if (target.IsMonster)
-                    State.ForestMonsterFocusSeen = true;
-                else
-                    State.ForestGatherFocusSeen = true;
-
-                SaveProgress();
-            }
-
-            if (_forestFocusTarget != target)
-                return;
-
-            _forestFocusTarget = null;
-            _uiTarget = null;
         }
 
         private void RefreshRegion()
@@ -1114,41 +1505,6 @@ namespace HamPocha.UI
             }
 
             _portalNotice = false;
-            _gatherRegion = _region == SceneType.Forest01 ? _loader.CurrentRegion.GetComponent<ForestRegrowth>() : null;
-            _forestPreviewShown = false;
-
-            if (State.NeedsFirstGathering && State.HasStartedFirstGathering && _region != SceneType.Forest01)
-            {
-                State.VisitedFirstForest = true;
-                State.ForestRecoveryPending = true;
-            }
-
-            if (State.ForestRecoveryPending && FirstDayRound == 16)
-                State.FirstDayNoticeConfirmed = false;
-
-            if (_gatherRegion != null
-                && State.Step <= 9
-                && (State.HarvestGoals == null || State.HarvestGoals.Length != Inventory.IngredientCount || System.Array.TrueForAll(State.HarvestGoals, count => count == 0)))
-            {
-                State.HarvestGoals = new int[Inventory.IngredientCount];
-
-                for (int i = 0; i < Inventory.IngredientCount; i++)
-                    State.HarvestGoals[i] = _gatherRegion.GetHarvestYield((IngredientType)i, false);
-
-                int total = 0;
-
-                foreach (int count in State.HarvestGoals)
-                    total += count;
-
-                if (total == 0)
-                    Debug.LogWarning("[Gameplay] event=tutorial_goal result=blocked reason=no_spawned_yield", this);
-                else
-                    Debug.Log($"[Gameplay] event=tutorial_goal result=spawn_totals_captured total={total}", this);
-
-                SaveProgress();
-            }
-
-            _questVersion = -1;
             _shownStep = -1;
         }
 
@@ -1159,8 +1515,10 @@ namespace HamPocha.UI
 
             SetExhibit(exhibit, camera);
             _root.SetActive(true);
+            ShowActionGuide("");
             _guide.SetVisible(true);
             _next.gameObject.SetActive(true);
+            ((RectTransform)_guide.transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, GuideWidth);
             _lessonNotice = true;
             SetGuideText(copy);
             ApplyFocus(true, true);
@@ -1192,11 +1550,11 @@ namespace HamPocha.UI
                     break;
 
                 case 1:
-                    PresentLesson("시점 버튼으로 배치 모드를 켜세요. 가구 창고 1번 슬롯의 거울을 골라 배치를 누르세요. 빈 칸으로 옮기고 회전한 뒤 배치를 확정해 보세요.");
+                    PresentLesson("우편 보상으로 받은 가구를 골라 보세요. 빈 칸으로 옮기고 회전한 뒤 배치를 확정해 보세요.");
                     break;
 
                 case 2:
-                    if (MirrorPlaced(room))
+                    if (RewardFurniturePlaced(room) || room == null || room.PracticeItem < 0)
                     {
                         State.HomePlacementStage = 0;
                         State.HomeLesson = 3;
@@ -1205,7 +1563,7 @@ namespace HamPocha.UI
                     else
                     {
                         _homePlacement?.RestoreTutorialPractice(State);
-                        PresentAction(_homePlacement?.TutorialMirrorTarget());
+                        PresentAction(_homePlacement?.TutorialRewardTarget());
                     }
                     break;
 
@@ -1216,8 +1574,11 @@ namespace HamPocha.UI
                 case 4:
                     if (_homePlacement == null || !_homePlacement.TutorialEditing)
                     {
-                        State.HomeLesson = 5;
-                        SaveProgress();
+                        if (!TryGuideHomeColor(room))
+                        {
+                            State.HomeLesson = 5;
+                            SaveProgress();
+                        }
                     }
                     else
                         PresentAction(PochaKitchen.Current?.TutorialViewTarget);
@@ -1234,20 +1595,9 @@ namespace HamPocha.UI
             }
         }
 
-        private static bool MirrorPlaced(HomePlacement room)
+        private static bool RewardFurniturePlaced(HomePlacement room)
         {
-            if (room == null || !room.IsConfigured)
-                return false;
-
-            for (int i = 0; i < room.ItemCount; i++)
-            {
-                HomePlacement.Item item = room.GetItem(i);
-
-                if (item.Id == "Mirror")
-                    return item.Root != null && item.Root.gameObject.activeSelf && !room.IsStored(i);
-            }
-
-            return false;
+            return room != null && room.IsConfigured && room.PracticeItemPlaced;
         }
 
         private void PresentWorldAction(Transform world, Camera camera = null)
@@ -1311,7 +1661,7 @@ namespace HamPocha.UI
             if (page == 5)
                 PresentAction(kitchen.IsBusinessPanelOpen ? null : kitchen.TutorialBusinessButton);
             else if (page == 6)
-                PresentLesson($"영업 패널에서 영업을 시작하거나 마감할 수 있어요. 정오부터 개점하고 자정에는 기다리는 손님을 마저 응대하면 자동으로 정산해요. 마감하면 당일 재개점은 불가능해요. 이제 {FirstForestName}으로 가서 영업 준비에 필요한 재료를 모아 보세요!");
+                PresentLesson($"영업창에서 영업을 시작하거나 마감할 수 있어요. 낮에 개점하고 자정에는 기다리는 손님을 마저 응대하면 자동으로 정산해요. 낮에 마감하면 결산을 확인한 뒤 다시 열 수 있어요. 이제 {FirstForestName}으로 가서 영업 준비에 필요한 재료를 모아 보세요!");
             else
                 PresentWorldAction(kitchen.TutorialExit, kitchen.InteriorCamera);
         }
@@ -1377,7 +1727,7 @@ namespace HamPocha.UI
 
                 case 5:
                     if (!State.NoticeClosed)
-                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업 패널에서 직접 마감할 수도 있어요.");
+                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업창에서 직접 마감할 수도 있어요.");
                     else if (_session.CurrentActivity == PlayerActivity.Business || _station.SummaryPending)
                         PresentAction(kitchen?.TutorialBusinessAction);
                     else
@@ -1530,7 +1880,6 @@ namespace HamPocha.UI
             if (summary)
                 _root.transform.SetAsLastSibling();
 
-            _quest.SetVisible(false);
             _uiTarget = kitchen?.TutorialBusinessAction ?? kitchen?.TutorialWheelTarget;
 
             if (!summary && !outside && tip == 6 && !kitchen.IsBusinessPanelOpen && _uiTarget == null)
@@ -1611,30 +1960,14 @@ namespace HamPocha.UI
                 return BlockFirstDayTravel(destination);
 
             if (SceneLoadManager.IsForest(destination)
-                && (State.Step < 7 || State.Step >= 10 && State.Step < 20 || State.NeedsFirstGathering && destination != SceneType.Forest01))
+                && (State.Step < 7 || State.Step >= 10 && State.Step < 20))
             {
                 OpenInterruptNotice(State.Step < 10 ? InterruptNotice.ForestTravel : InterruptNotice.MarketTravel);
 
                 return true;
             }
 
-            bool gathering = _loader.CurrentScene == SceneType.Forest01 && State.Step >= 7 && State.Step <= 9 && !HarvestComplete();
-            bool goingToMarket = _loader.CurrentScene == SceneType.Village
-                && SceneLoadManager.IsForest(destination)
-                && State.Step >= 1
-                && State.Step <= 5;
-
-            bool homeLesson = _loader.CurrentScene == SceneType.Home && State.Step == 0 && State.HomeLesson < 6;
-
-            if (homeLesson)
-                return true;
-
-            if (!gathering && !goingToMarket)
-                return false;
-
-            OpenInterruptNotice(gathering ? InterruptNotice.ForestExit : InterruptNotice.MarketTravel);
-
-            return true;
+            return _loader.CurrentScene == SceneType.Home && State.Step == 0 && State.HomeLesson < 6;
         }
 
         internal bool BlockPochaEntrance()
@@ -1680,6 +2013,18 @@ namespace HamPocha.UI
             if (_root == null || _interruptNotice != InterruptNotice.None)
                 return;
 
+            if (UsesFirstDayRounds)
+            {
+                if (notice == InterruptNotice.VillageDeparture)
+                    State.VillageDepartureReminderSeen = true;
+                else if (notice == InterruptNotice.ForestDeparture)
+                    State.ForestDepartureReminderSeen = true;
+                if (notice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
+                    SaveProgress();
+
+                return;
+            }
+
             _interruptNotice = notice;
             PresentInterruptNotice();
             _guidePageIndex = 0;
@@ -1704,14 +2049,6 @@ namespace HamPocha.UI
                     copy = "숲으로 먼저 이동해주세요";
                     break;
 
-                case InterruptNotice.NoonOpening:
-                    copy = "12시부터 포차 개점이 가능해요!\n포차로 돌아갈 준비를 해주세요";
-                    break;
-
-                case InterruptNotice.ForestExit:
-                    copy = "재료를 모두 모은 뒤에 숲에서 나갈 수 있어요. 남은 재료를 모아 보세요.";
-                    break;
-
                 case InterruptNotice.ForestTravel:
                     copy = ForestTravelCopy;
                     break;
@@ -1724,9 +2061,6 @@ namespace HamPocha.UI
                     copy = "오배송을 했어요. 투입한 재료를 잃고 정산을 받지 못해요.";
                     break;
 
-                case InterruptNotice.FirstDayClosing:
-                    copy = "첫 영업은 자정까지 이어가 보세요!";
-                    break;
 
                 case InterruptNotice.SleepReturn:
                     copy = HomeTravelCopy;
@@ -1737,7 +2071,7 @@ namespace HamPocha.UI
                     break;
             }
 
-            if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture or InterruptNotice.NoonOpening)
+            if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
             {
                 _worldTarget = null;
                 _uiTarget = null;
@@ -1870,7 +2204,6 @@ namespace HamPocha.UI
             if (_guide.gameObject.activeSelf)
                 LayoutGuide(bounds);
 
-            _quest.Align(new Vector2(bounds.xMin, bounds.yMax));
 
             bool explanation = _guide.IsOpen && _next.gameObject.activeSelf;
             bool outdoorTour = FirstDayRound > 0 ? FirstDayRound >= 90 && FirstDayRound <= 96 : State != null && State.Step == 20 && State.ClosingLesson >= 2 && State.ClosingLesson <= 4;
@@ -1882,7 +2215,7 @@ namespace HamPocha.UI
             _restrictInput = restrict;
             UpdateInputMask(FocusedControl(explanation), explanation);
 
-            if (FirstDayRound > 0 && !_loader.NeedsHomeNickname)
+            if ((FirstDayRound > 0 || _guidingHomeColor) && !_loader.NeedsHomeNickname)
                 ApplyFirstDayMovement(explanation);
             else
                 _loader.SetTutorialMovementBlocked(blockMovement);
@@ -1896,8 +2229,9 @@ namespace HamPocha.UI
         private void UpdateInputMask(RectTransform control, bool explanation)
         {
             _mask.BlockAll = GuideInputHandoff;
+            _mask.AllowedView = null;
 
-            bool firstDay = FirstDayRound > 0;
+            bool firstDay = FirstDayRound > 0 || _guidingHomeColor;
             bool movementGuide = firstDay ? _firstDayMoves && !_firstDayFree : control == _input.TutorialJoystick;
             bool allowMovementControls = movementGuide && !explanation && !_panning && !_mask.BlockAll && !_loader.NeedsHomeNickname;
             RectTransform sprint = allowMovementControls ? _sprintControl : null;
@@ -1952,45 +2286,10 @@ namespace HamPocha.UI
         private void LayoutGuide(Rect bounds)
         {
             RectTransform guide = (RectTransform)_guide.transform;
-            Vector2 guideMin = new Vector2(bounds.xMin + GuideLeft * bounds.width, bounds.yMin);
-            Vector2 guideMax = new Vector2(bounds.xMin + GuideRight * bounds.width, bounds.yMin);
-            Camera eventCamera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
-            float gap = 12f * _canvas.scaleFactor;
-            Rect joystick = ScreenRect(_input.TutorialJoystick, eventCamera);
-
-            guideMin.x = Mathf.Max(guideMin.x, (joystick.xMax + gap) / Screen.width);
-
-            if (_sprintControl != null && _sprintControl.gameObject.activeInHierarchy)
-            {
-                Rect sprint = ScreenRect(_sprintControl, eventCamera);
-
-                guideMax.x = Mathf.Min(guideMax.x, (sprint.xMin - gap) / Screen.width);
-            }
-
-            if (guideMax.x <= guideMin.x)
-            {
-                guideMin.x = bounds.xMin + GuideLeft * bounds.width;
-
-                guideMax.x = bounds.xMin + GuideRight * bounds.width;
-            }
-
-            if (guide.anchorMin != guideMin || guide.anchorMax != guideMax)
-            {
-                guide.anchorMin = guideMin;
-                guide.anchorMax = guideMax;
-            }
-
+            Vector2 anchor = new Vector2(bounds.center.x, bounds.yMax);
+            guide.anchorMin = guide.anchorMax = anchor;
+            guide.anchoredPosition = Vector2.down * GuideTop;
             SetGuideText(_guideCopy);
-
-            float mascotOverhang = _guideMascot != null ? _guideMascot.anchoredPosition.y + _guideMascot.rect.height * .5f : 0f;
-            float safeHeight = ((RectTransform)guide.parent).rect.height * bounds.height;
-
-            if (safeHeight > 0f)
-            {
-                float scale = Mathf.Clamp01((safeHeight - GuideBottom - 16f) / (guide.rect.height + mascotOverhang));
-
-                _guide.SetLayoutScale(Vector3.one * scale);
-            }
         }
 
         private void OnJoystickPressed()
@@ -2005,42 +2304,6 @@ namespace HamPocha.UI
             Debug.Log("[Input] event=tutorial_joystick result=first_touch", this);
         }
 
-        private void UpdateQuest()
-        {
-            bool visible = State.Step == 9
-                && _gatherRegion != null
-                && State.HarvestGoals != null
-                && State.HarvestGoals.Length == Inventory.IngredientCount;
-
-            _quest.SetVisible(visible);
-
-            if (!visible || _questVersion == _inventory.Version)
-                return;
-
-            _questVersion = _inventory.Version;
-            _quest.SetProgress(_gatherRegion, State.HarvestGoals);
-        }
-
-        private bool HarvestComplete()
-        {
-            if (_gatherRegion == null
-                || State.HarvestGoals == null
-                || State.HarvestGoals.Length != Inventory.IngredientCount)
-                return false;
-
-            int total = 0;
-
-            for (int i = 0; i < Inventory.IngredientCount; i++)
-            {
-                total += State.HarvestGoals[i];
-
-                if (_gatherRegion.GetHarvestYield((IngredientType)i, true) < State.HarvestGoals[i])
-                    return false;
-            }
-
-            return total > 0;
-        }
-
         private void SaveProgress()
         {
             if (_save != null && _save.IsReady)
@@ -2050,7 +2313,6 @@ namespace HamPocha.UI
         private void ShowStep()
         {
             _shownStep = State.Step;
-            _forestFocusTarget = null;
             _uiTarget = null;
             _worldTarget = null;
             _waypointCamera = null;
@@ -2094,24 +2356,6 @@ namespace HamPocha.UI
                 case 7:
                     text = ForestRoute;
                     _worldTarget = _forest == null ? null : _forest.transform;
-                    break;
-
-                case 8:
-                    if (!_forestPreviewShown)
-                    {
-                        _guide.SetVisible(false);
-                        // 현재 숲의 지역 루트/지면 중심을 보여주며 시점의 높이는 유지한다.
-                        PanOverview(8, village: false);
-
-                        return;
-                    }
-
-                    text = ForestCollect;
-                    break;
-
-                case 9:
-                    text = CollectAll;
-                    _questVersion = -1;
                     break;
 
                 case 10:
@@ -2164,10 +2408,7 @@ namespace HamPocha.UI
                 if (_interruptNotice == InterruptNotice.ForestDeparture)
                     State.ForestDepartureReminderSeen = true;
 
-                if (_interruptNotice == InterruptNotice.NoonOpening)
-                    State.NoonOpeningReminderSeen = true;
-
-                if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture or InterruptNotice.NoonOpening)
+                if (_interruptNotice is InterruptNotice.VillageDeparture or InterruptNotice.ForestDeparture)
                     SaveProgress();
 
                 Debug.Log($"[UI] event=tutorial_interrupt result=confirmed notice={_interruptNotice}", this);
@@ -2197,7 +2438,7 @@ namespace HamPocha.UI
 
             if (FirstDayRound > 0)
             {
-                ConfirmFirstDayNotice();
+                AdvanceFirstDayNotice();
 
                 return;
             }
@@ -2247,10 +2488,6 @@ namespace HamPocha.UI
 
                 case 6:
                     PanToWaypoint(7);
-                    break;
-
-                case 8:
-                    MoveTo(9);
                     break;
 
                 case 17:
@@ -2457,9 +2694,6 @@ namespace HamPocha.UI
                 yield break;
             }
 
-            if (next == 8)
-                _forestPreviewShown = true;
-
             if (next == 20 && State.ClosingLesson == 2)
                 _outdoorPreviewShown = true;
 
@@ -2561,8 +2795,20 @@ namespace HamPocha.UI
 
         private void LateUpdate()
         {
+            UpdateGuideMarkers();
+            PositionActionGuide();
+        }
+
+        private void UpdateGuideMarkers()
+        {
+            _mentorFocusTarget = null;
+            _mentorFocusGroup = null;
+            _mentorGuestBadge = null;
             if (UpdateForestDiscoveryCamera())
+            {
+                HideCursor();
                 return;
+            }
 
             if ((_panning || _firstDayOutdoorFrame) && (_loader.IsSessionBlocked || _loader.IsTransitioning))
             {
@@ -2600,6 +2846,9 @@ namespace HamPocha.UI
                 return;
             }
 
+            if (FirstDayRound == 0 && !_guidingHomeColor && !_loader.NeedsHomeNickname)
+                ShowLegacyMentor();
+
             float noticeAlpha = UpdateTutorialCamera();
             bool notice = _guide.IsOpen && _next.gameObject.activeSelf;
             Camera eventCamera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
@@ -2614,7 +2863,6 @@ namespace HamPocha.UI
             UpdateInputMask(touchTarget, notice);
 
             bool exhibit = notice && !_panning && _exhibit != null;
-            bool forestFocus = touch && _forestFocusTarget != null;
             Camera waypointCamera = _waypointCamera != null ? _waypointCamera : _camera;
             bool moving = _worldTarget != null
                 && (!_panning || GuidesFirstDayForestDuringPan)
@@ -2622,9 +2870,6 @@ namespace HamPocha.UI
                 && !_loader.IsUiOpen;
 
             Transform visual = moving ? WorldVisual(_worldTarget) : null;
-
-            if (forestFocus)
-                visual = _forestFocusTarget.OutlineTarget;
 
             bool freshGuideGroup = FirstDayRound > 0 && _firstDayWorldGroup != null;
             bool guidesCarpet = moving && FirstDayRound is 11 or 12;
@@ -2635,16 +2880,30 @@ namespace HamPocha.UI
             if (focusGroup == null && _forest != null && focusTarget == _forest.TutorialVisual)
                 focusGroup = _forest.TutorialFocusGroup;
 
-            bool worldFocus = InteractionOutline.ShowTutorial(focusTarget, exhibit ? _exhibitCamera ?? _camera : waypointCamera, dimWorld ? TouchShadeAlpha : 0f, focusGroup);
+            _mentorFocusTarget = focusTarget;
+            _mentorFocusGroup = focusGroup;
+            _mentorFocusCamera = exhibit ? _exhibitCamera ?? _camera : waypointCamera;
+            bool worldFocus = InteractionOutline.ShowTutorial(focusTarget, _mentorFocusCamera, dimWorld ? TouchShadeAlpha : 0f, focusGroup);
 
             _shade.gameObject.SetActive((touch || _mask.gameObject.activeSelf) && (!dimWorld || !worldFocus));
             _shade.color = new Color(0f, 0f, 0f, touch || notice && _firstDayNoticeFocus != null ? TouchShadeAlpha : noticeAlpha);
             _buttonFocus.Show(visualControl, visualControl != null ? ScreenRect(visualControl, eventCamera) : default);
             ShowWheelJoystickFocus(WheelJoystickTarget(notice), eventCamera);
 
-            RectTransform confirm = FirstDayRound > 0 ? _firstDaySecond : touch ? KitchenConfirmFocus : null;
+            bool showGuestHand = FirstDayRound == FirstGuestOrderRound && visual != null;
+            if (showGuestHand && PochaKitchen.Current is PochaKitchen orderKitchen)
+            {
+                RectTransform badge = orderKitchen.FirstDayOrderBadge(_firstDayOrderGuestSlot);
+                if (badge != null && badge.gameObject.activeInHierarchy)
+                    _mentorGuestBadge = badge;
+            }
 
+            RectTransform confirm = FirstDayRound > 0 ? _firstDaySecond : touch ? KitchenConfirmFocus : null;
             _confirmFocus.Show(confirm, confirm != null ? ScreenRect(confirm, eventCamera) : default);
+
+            // 손님을 가리키되 접수 버튼의 손가락도 함께 표시한다.
+            if (showGuestHand)
+                confirm = touchTarget;
 
             bool showSecond = _secondCursor != null && confirm != null && confirm.gameObject.activeInHierarchy;
 
@@ -2654,7 +2913,13 @@ namespace HamPocha.UI
             if (showSecond)
                 ShowTouchFocus(confirm, eventCamera, _secondCursor);
 
-            if (touch || visualControl != null && (GuidesFirstDayButtonDuringNotice || showSecond))
+            if (_mentorGuestBadge != null)
+            {
+                ShowTouchFocus(_mentorGuestBadge, eventCamera);
+                return;
+            }
+
+            if (!showGuestHand && (touch || visualControl != null && (GuidesFirstDayButtonDuringNotice || showSecond)))
             {
                 ShowTouchFocus(visualControl, eventCamera);
 
@@ -2725,7 +2990,10 @@ namespace HamPocha.UI
             if (towardTarget.sqrMagnitude > 1f)
                 aim = towardTarget.normalized;
 
-            ShowCursor(position, aim, WaypointCursorSize, eventCamera);
+            Vector2 margin = Vector2.one * half;
+            near = Vector2.Max(visible.min + margin, Vector2.Min(visible.max - margin, near));
+            far = Vector2.Max(visible.min + margin, Vector2.Min(visible.max - margin, far));
+            ShowCursor(position, aim, WaypointCursorSize, eventCamera, near, far);
         }
 
         private Vector3 GetWaypointCenter(Transform visual)
@@ -2793,7 +3061,8 @@ namespace HamPocha.UI
 
         private RectTransform WheelJoystickTarget(bool notice)
         {
-            if (notice || _panning || _mask.BlockAll || PochaKitchen.Current?.HasIndoorSlotWheel != true)
+            if (notice || _panning || _mask.BlockAll || PochaKitchen.Current?.HasIndoorSlotWheel != true
+                || (FirstDayRound > 0 ? !_firstDayJoystick : !IsGuidedKitchenWheel))
                 return null;
 
             RectTransform joystick = _input.TutorialJoystick;
@@ -2840,9 +3109,9 @@ namespace HamPocha.UI
             Vector2 approach = new Vector2(x, y).normalized;
             // 글자 중앙을 피하면서 손끝은 버튼 안을 향하게 둔다.
             Vector2 aim = screen.center + new Vector2(x * Mathf.Min(screen.width * .22f, reach * .33f), y * Mathf.Min(screen.height * .18f, reach * .14f));
-            Vector2 position = aim + approach * (reach * .33f + Mathf.Lerp(3f, 18f, pulse) * _canvas.scaleFactor);
-
-            ShowCursor(position, -approach, CursorSize, eventCamera, cursor);
+            Vector2 near = aim + approach * (reach * .33f + 3f * _canvas.scaleFactor);
+            Vector2 far = near + approach * (15f * _canvas.scaleFactor);
+            ShowCursor(Vector2.Lerp(near, far, pulse), -approach, CursorSize, eventCamera, near, far, cursor);
         }
 
         internal static float CursorPulse(float time)
@@ -2857,10 +3126,35 @@ namespace HamPocha.UI
             return local;
         }
 
-        private void ShowCursor(Vector2 screen, Vector2 direction, float size, Camera eventCamera, RectTransform cursor = null)
+        private void ShowCursor(Vector2 screen, Vector2 direction, float size, Camera eventCamera, Vector2 near, Vector2 far, RectTransform cursor = null)
         {
             if (cursor == null)
                 cursor = _cursor;
+
+            Vector2 padding = Vector2.one * (size * _canvas.scaleFactor * .71f);
+            Vector2 min = Vector2.Min(near, far);
+            Vector2 max = Vector2.Max(near, far);
+            float verticalTravel = (max.y - min.y) * .5f;
+            float lift = screen.y - (min.y + max.y) * .5f;
+            if (verticalTravel < 1f)
+            {
+                verticalTravel = (max.x - min.x) * .5f;
+                lift = (2f * CursorPulse(Time.unscaledTime) - 1f) * verticalTravel;
+            }
+
+            var marker = new MentorPointer
+            {
+                Frame = Time.frameCount,
+                Bounds = Rect.MinMaxRect(min.x - padding.x, min.y - padding.y, max.x + padding.x, max.y + padding.y),
+                Lift = lift,
+                VerticalTravel = verticalTravel
+            };
+            if (cursor == _cursor)
+                _mentorHand = marker;
+            else if (cursor == _secondCursor)
+                _mentorSecond = marker;
+            else if (cursor == _joystickCursor)
+                _mentorJoystick = marker;
 
             Vector2 dimensions = Vector2.one * size;
 
@@ -2892,7 +3186,13 @@ namespace HamPocha.UI
             target.GetWorldCorners(_uiCorners);
 
             Vector2 min = RectTransformUtility.WorldToScreenPoint(eventCamera, _uiCorners[0]);
-            Vector2 max = RectTransformUtility.WorldToScreenPoint(eventCamera, _uiCorners[2]);
+            Vector2 max = min;
+            for (int i = 1; i < _uiCorners.Length; i++)
+            {
+                Vector2 point = RectTransformUtility.WorldToScreenPoint(eventCamera, _uiCorners[i]);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
 
             return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
@@ -2919,7 +3219,6 @@ namespace HamPocha.UI
             AddMarkerObstacle(_hud.Find("ClockRow") as RectTransform, eventCamera);
             AddMarkerObstacle(_hud.Find("TimeCountdown") as RectTransform, eventCamera);
             AddMarkerObstacle(_hud.Find("PlayerResources") as RectTransform, eventCamera);
-            AddMarkerObstacle(_quest.Card, eventCamera);
         }
 
         private void AddMarkerObstacle(RectTransform target, Camera eventCamera)
@@ -2976,10 +3275,11 @@ namespace HamPocha.UI
             Vector2 offset = direction * distance;
             Vector2 towardTarget = targetScreen - (center + offset);
             Vector2 aim = towardTarget.sqrMagnitude > 1f ? towardTarget.normalized : direction;
-            float travel = EdgeTravel * CursorPulse(Time.unscaledTime) * scale;
-            Vector2 position = center + KeepInEdgeBand(offset + aim * travel, innerSpace, direction);
-
-            ShowCursor(position, aim, WaypointCursorSize, eventCamera);
+            Vector2 travel = aim * (EdgeTravel * scale);
+            Vector2 near = center + KeepInEdgeBand(offset, innerSpace, direction);
+            Vector2 far = center + KeepInEdgeBand(offset + travel, innerSpace, direction);
+            Vector2 position = center + KeepInEdgeBand(offset + travel * CursorPulse(Time.unscaledTime), innerSpace, direction);
+            ShowCursor(position, aim, WaypointCursorSize, eventCamera, near, far);
         }
 
         private static Vector2 InnerEdgeSpace(Vector2 visibleSize, Vector2 edgeSpace)
@@ -3057,6 +3357,8 @@ namespace HamPocha.UI
             _buttonFocus?.Dispose();
             _confirmFocus?.Dispose();
             _joystickFocus?.Dispose();
+            if (_mentorBadgeMaterial != null)
+                Destroy(_mentorBadgeMaterial);
 
             if (Current == this)
                 Current = null;
@@ -3089,6 +3391,7 @@ namespace HamPocha.UI
                 _clock.SetTutorialDepartureHold(0);
                 _clock.SetTutorialOpeningHold(false);
                 _clock.SetTutorialSleepHold(false);
+                _clock.SetTutorialSalesHold(false);
             }
 
             if (_joystickTouch != null)

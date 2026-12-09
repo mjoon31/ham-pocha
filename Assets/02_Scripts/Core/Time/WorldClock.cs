@@ -47,6 +47,7 @@ namespace HamPocha.Core
         private bool _isApplicationPaused;
         private bool _tutorialPaused;
         private bool _tutorialOpeningHold;
+        private bool _tutorialSalesHold;
         private bool _tutorialSleepHold;
         private int _tutorialDepartureHour;
         private float _tutorialDepartureDeadline;
@@ -235,10 +236,13 @@ namespace HamPocha.Core
             }
 
             // 전면 플레이 중에는 주문 타이머와 같이 테스트 배속을 적용한다.
-            float daySeconds = _pacing != null ? _pacing.Current.WorldDaySeconds : _realSecondsPerDay;
-            float worldSecondsPerGameSecond = SecondsPerDay / daySeconds;
+            Advance(ToWorldSeconds(Time.deltaTime));
+        }
 
-            Advance(Time.deltaTime * worldSecondsPerGameSecond);
+        internal float ToWorldSeconds(float seconds)
+        {
+            float daySeconds = _pacing != null ? _pacing.Current.WorldDaySeconds : _realSecondsPerDay;
+            return seconds * (SecondsPerDay / daySeconds);
         }
 
         private void Advance(float worldSeconds)
@@ -255,6 +259,9 @@ namespace HamPocha.Core
 
             if (_tutorialOpeningHold && DayNumber == 1)
                 _secondsIntoDay = Mathf.Min(_secondsIntoDay, TutorialOpeningDeadline);
+
+            if (_tutorialSalesHold && _secondsIntoDay >= SecondsPerDay)
+                _secondsIntoDay = Mathf.Max(previousTime, SecondsPerDay - .1f);
 
             if (_tutorialSleepHold)
             {
@@ -380,6 +387,15 @@ namespace HamPocha.Core
 
             _tutorialOpeningHold = hold;
             Debug.Log($"[Gameplay] event=tutorial_opening_clock result=changed enabled={hold}", this);
+        }
+
+        internal void SetTutorialSalesHold(bool hold)
+        {
+            if (_tutorialSalesHold == hold)
+                return;
+
+            _tutorialSalesHold = hold;
+            Debug.Log($"[Gameplay] event=tutorial_sales_clock result=changed held={hold}", this);
         }
 
         internal void SetTutorialSleepHold(bool hold)

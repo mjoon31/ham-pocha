@@ -178,6 +178,14 @@ namespace HamPocha.Gameplay
 
         internal int GetBagFoodCount(RecipeId recipe) => _bagFoods[(int)recipe];
 
+        internal bool CanPackIngredients(int first, int second)
+        {
+            int kind = (int)KeyIngredient(first);
+            if (first == second)
+                return _bag[kind] <= long.MaxValue - 2;
+            return _bag[kind] < long.MaxValue && (second < 0 || _bag[(int)KeyIngredient(second)] < long.MaxValue);
+        }
+
         internal bool TryPackFood(int key)
         {
             if (!IsFoodKey(key) || _bagFoods[key - 5] == int.MaxValue)

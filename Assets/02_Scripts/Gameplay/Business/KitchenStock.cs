@@ -69,6 +69,8 @@ namespace HamPocha.Gameplay
     public class KitchenSaveData
     {
         public int Hand = -1;
+        // 0은 빈 두 번째 손이다. 이전 저장에는 이 필드가 없다.
+        public int SecondHand;
         public int StaffGrillSlot;
         public int LastStaffGrill;
         // 포차 직원이 다음 접시를 건넬 때까지의 게임 시간(초).
@@ -112,6 +114,7 @@ namespace HamPocha.Gameplay
     {
         public KitchenSaveData State { get; private set; } = new KitchenSaveData();
         public int DisplayVersion { get; private set; }
+        internal int SecondHand => State.SecondHand - 1;
 
         private readonly Inventory _inventory;
         private readonly CookingStation _sales;
@@ -466,6 +469,9 @@ namespace HamPocha.Gameplay
 
             if (data.Hand < -1
                 || data.Hand >= Inventory.IndoorItemKeyCount
+                || data.SecondHand < 0
+                || (data.SecondHand > 0 && (!Inventory.IsIngredientKey(data.Hand)
+                    || !Inventory.IsIngredientKey(data.SecondHand - 1) || data.SecondHand > Inventory.IndoorItemKeyCount))
                 || data.StaffGrillSlot < 0 || data.StaffGrillSlot > 3
                 || data.LastStaffGrill < 0 || data.LastStaffGrill > 3
                 || !IsStaffWait(data.StaffSaleWait, PochaKitchen.StaffPlateInterval)
@@ -679,7 +685,7 @@ namespace HamPocha.Gameplay
                 return false;
             }
 
-            State.Hand = -1;
+            UseFirstHand();
 
             return true;
         }
@@ -710,15 +716,34 @@ namespace HamPocha.Gameplay
             return -1;
         }
 
-        public bool TakeIngredient(int key)
+        private bool CanTakeInHand(int key, bool allowSecond)
         {
-            if (State.Hand != -1
-                || key >= Inventory.IndoorItemKeyCount
+            return State.Hand < 0 || (allowSecond && SecondHand < 0
+                && Inventory.IsIngredientKey(State.Hand) && Inventory.IsIngredientKey(key));
+        }
+
+        private void FillHand(int key)
+        {
+            if (State.Hand < 0)
+                State.Hand = key;
+            else
+                State.SecondHand = key + 1;
+        }
+
+        internal void UseFirstHand()
+        {
+            State.Hand = SecondHand;
+            State.SecondHand = 0;
+        }
+
+        public bool TakeIngredient(int key, bool allowSecond = false)
+        {
+            if (!CanTakeInHand(key, allowSecond) || key >= Inventory.IndoorItemKeyCount
                 || !Inventory.IsIngredientKey(key)
                 || !_inventory.TryTakeFridge(Inventory.KeyIngredient(key)))
                 return false;
 
-            State.Hand = key;
+            FillHand(key);
             State.LastFridgeIngredient = (int)Inventory.KeyIngredient(key) + 1;
 
             Sfx.Play(SfxCue.Pickup);
@@ -733,7 +758,7 @@ namespace HamPocha.Gameplay
                 return false;
 
             State.LastFridgeIngredient = (int)Inventory.KeyIngredient(State.Hand) + 1;
-            State.Hand = -1;
+            UseFirstHand();
 
             Sfx.Play(SfxCue.Store);
 
@@ -800,7 +825,7 @@ namespace HamPocha.Gameplay
             if (State.Hand < 0 || !TryStoreItem(State.Hand))
                 return false;
 
-            State.Hand = -1;
+            UseFirstHand();
             Sfx.Play(SfxCue.Store);
 
             return true;
@@ -812,16 +837,29 @@ namespace HamPocha.Gameplay
             if (!Inventory.IsFoodKey(item) || !_inventory.TryPackFood(item))
                 return false;
 
-            State.Hand = -1;
+            UseFirstHand();
+            return true;
+        }
+
+        internal bool CanPackHands()
+        {
+            if (Inventory.IsFoodKey(State.Hand))
+                return _inventory.GetBagFoodCount((RecipeId)(State.Hand - 5)) < int.MaxValue;
+            if (Inventory.IsIngredientKey(State.Hand))
+                return _inventory.CanPackIngredients(State.Hand, SecondHand);
             return true;
         }
 
         internal bool TryPackCarriedIngredient()
         {
-            if (!Inventory.IsIngredientKey(State.Hand) || !_inventory.TryAdd(Inventory.KeyIngredient(State.Hand), 1))
+            if (!Inventory.IsIngredientKey(State.Hand) || !_inventory.CanPackIngredients(State.Hand, SecondHand))
                 return false;
 
-            State.Hand = -1;
+            while (State.Hand >= 0)
+            {
+                _inventory.TryAdd(Inventory.KeyIngredient(State.Hand), 1);
+                UseFirstHand();
+            }
             return true;
         }
 
@@ -869,7 +907,7 @@ namespace HamPocha.Gameplay
                 else
                     discarded++;
 
-                State.Hand = -1;
+                UseFirstHand();
             }
 
             for (int i = 0; i < State.Inside.Length; i++)
@@ -888,13 +926,16 @@ namespace HamPocha.Gameplay
             }
         }
 
-        public bool TakeStoredItem(int slot)
+        public bool TakeStoredItem(int slot, bool allowSecond = false)
         {
-            if (State.Hand != -1 || slot < 0 || slot >= State.Food.Length || State.Food[slot] < 0)
+            if (slot < 0 || slot >= State.Food.Length)
+                return false;
+            int key = StoredItem(slot);
+            if (key < 0 || !CanTakeInHand(key, allowSecond))
                 return false;
 
-            State.Hand = StoredItem(slot);
-            State.LastFoodItem = State.Hand + 1;
+            FillHand(key);
+            State.LastFoodItem = key + 1;
             State.Food[slot] = -1;
             State.FoodStorageOrder.Remove(slot);
 
@@ -1178,7 +1219,7 @@ namespace HamPocha.Gameplay
                 cook.IngredientOrder = new List<int>();
 
             cook.IngredientOrder.Add(ingredient);
-            State.Hand = -1;
+            UseFirstHand();
 
             foreach (RecipeIngredient item in Recipe(cook.Menu).Ingredients)
             {

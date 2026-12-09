@@ -183,7 +183,9 @@ namespace HamPocha.Gameplay
         private bool _guestsMovedForRender;
         private Transform _insideHand, _outsideHand;
         private int _shownHand = -2;
+        private int _shownSecondHand = -2;
         private GameObject _insideHeldVisual, _outsideHeldVisual;
+        private GameObject _insideSecondVisual;
         private readonly int[] _wheelItems = new int[7];
         private readonly int[] _depositedIngredients = new int[HamPocha.Gameplay.Inventory.IngredientTypeCount];
         private Wheel _wheel;
@@ -210,6 +212,9 @@ namespace HamPocha.Gameplay
             && _selected < _wheelSize
             && _wheelItems[_selected] >= 0;
         internal bool IsFridgeWheel => _wheel == Wheel.Fridge;
+        internal bool IsChoosingSecondIngredient => HasWheel && Sales.Progress.TwoItemCarry
+            && Hand >= 0 && HamPocha.Gameplay.Inventory.IsIngredientKey(Hand) && Stock.SecondHand < 0
+            && (_wheel == Wheel.Fridge || _wheel == Wheel.Food);
         internal bool HasIndoorSlotWheel => _wheel is Wheel.Fridge or Wheel.Food or Wheel.Cook;
         internal Transform TutorialOutdoorCooker => _outdoor[0];
         internal Transform TutorialExit => _exitMat != null ? _exitMat.transform : null;
@@ -966,6 +971,12 @@ namespace HamPocha.Gameplay
         private void SetView(bool inside, bool playSound = false)
         {
             bool changed = IsInside != inside;
+            if (changed && !inside && playSound && !Stock.CanPackHands())
+            {
+                NotifyLocked("가방에 공간이 필요해요.", "carry_exit_full");
+                return;
+            }
+
             bool packed = changed && !inside && PackExitFood();
 
             if (changed)
@@ -2400,22 +2411,45 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            CloseWheel();
-
             if (wheel == Wheel.Fridge && item == DepositSlot)
-                DepositBag();
-            else if (wheel == Wheel.Fridge)
             {
-                bool taken = Stock.TakeIngredient(item);
-                if (taken)
-                    TutorialUi.Current?.OnFirstDayFridgePickup(item);
-
-                PlayInteractionAndLog(taken, "fridge_pickup");
+                CloseWheel();
+                DepositBag();
             }
-            else if (wheel == Wheel.Food)
-                PlayInteractionAndLog(Stock.TakeStoredItem(index), "shelf_pickup");
+            else if (wheel == Wheel.Fridge || wheel == Wheel.Food)
+                ConfirmPickup(wheel, index, item);
             else
+            {
+                CloseWheel();
                 PlayInteractionAndLog(Stock.SelectMenu(cook, item - 5), "select_recipe");
+            }
+        }
+
+        private void ConfirmPickup(Wheel wheel, int index, int item)
+        {
+            bool wasEmpty = Hand < 0;
+            bool allowSecond = Sales.Progress.TwoItemCarry && TutorialUi.Current?.UsesFirstDayRounds != true;
+            bool taken = wheel == Wheel.Fridge ? Stock.TakeIngredient(item, allowSecond) : Stock.TakeStoredItem(index, allowSecond);
+            if (!taken)
+            {
+                LogAction("pickup_hands_or_stock_unavailable");
+                return;
+            }
+
+            if (wheel == Wheel.Fridge)
+                TutorialUi.Current?.OnFirstDayFridgePickup(item);
+            PlayInteractionAndLog(true, wheel == Wheel.Fridge ? "fridge_pickup" : "shelf_pickup");
+            if (allowSecond && wasEmpty && HamPocha.Gameplay.Inventory.IsIngredientKey(item))
+            {
+                int remaining = wheel == Wheel.Fridge && Inventory.GetStorageCount(HamPocha.Gameplay.Inventory.KeyIngredient(item)) > 0 ? item : -1;
+                _wheelItems[index] = remaining;
+                _hud.UpdateWheelItem(index, remaining);
+                _hud.WaitForSecondPickup();
+                Debug.Log("[Input] event=two_item_carry result=awaiting_second", this);
+                return;
+            }
+
+            CloseWheel();
         }
 
         public void CancelWheel()
@@ -2569,10 +2603,11 @@ namespace HamPocha.Gameplay
 
         private void RefreshHandVisual()
         {
-            if (_insideHand == null || Hand == _shownHand)
+            if (_insideHand == null || (Hand == _shownHand && Stock.SecondHand == _shownSecondHand))
                 return;
 
             _shownHand = Hand;
+            _shownSecondHand = Stock.SecondHand;
             InsideMotor.SetCarryPose(Hand >= 0);
             _loader.PlayerBody.GetComponent<PlayerMotor>().SetCarryPose(Hand >= 0);
 
@@ -2588,6 +2623,12 @@ namespace HamPocha.Gameplay
                 Destroy(_outsideHeldVisual);
             }
 
+            if (_insideSecondVisual != null)
+            {
+                _insideSecondVisual.SetActive(false);
+                Destroy(_insideSecondVisual);
+            }
+
             if (Hand < 0)
                 return;
 
@@ -2600,8 +2641,20 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            _insideHeldVisual = CreateHeldVisual(prefab, _insideHand);
-            _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand);
+            _insideHeldVisual = CreateHeldVisual(prefab, _insideHand, ItemVisualScale(Hand));
+            _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand, ItemVisualScale(Hand));
+            if (Stock.SecondHand < 0)
+                return;
+
+            GameObject second = ItemVisual(Stock.SecondHand);
+            if (second == null)
+                return;
+
+            _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
+            _insideHeldVisual.transform.position -= _insideHand.right * .33f;
+            _insideSecondVisual.transform.position += _insideHand.right * .33f;
+            _insideHeldVisual.transform.localScale *= .68f;
+            _insideSecondVisual.transform.localScale *= .68f;
         }
 
         private GameObject ItemVisual(int key)
@@ -2969,7 +3022,7 @@ namespace HamPocha.Gameplay
                     return;
                 }
 
-                Stock.State.Hand = -1;
+                Stock.UseFirstHand();
                 PlayInteractionMotion();
                 Leave(slot, order, correct ? OrderOutcome.Served : OrderOutcome.WrongFood);
 

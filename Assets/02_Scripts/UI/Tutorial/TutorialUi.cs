@@ -1119,6 +1119,7 @@ namespace HamPocha.UI
             if (_loader.IsTutorialMenuPaused)
                 return;
 
+            _guidingHomeColor = false;
             _clock?.SetTutorialOpeningHold(State != null && State.Step < 21 && _session != null && _session.BusinessSequence == 0);
             _clock?.SetTutorialSalesHold(WaitsForStarterSellout && PochaKitchen.Current?.IsOpen == true);
             _clock?.SetTutorialSleepHold(NeedsTutorialSleepHold());
@@ -1573,8 +1574,11 @@ namespace HamPocha.UI
                 case 4:
                     if (_homePlacement == null || !_homePlacement.TutorialEditing)
                     {
-                        State.HomeLesson = 5;
-                        SaveProgress();
+                        if (!TryGuideHomeColor(room))
+                        {
+                            State.HomeLesson = 5;
+                            SaveProgress();
+                        }
                     }
                     else
                         PresentAction(PochaKitchen.Current?.TutorialViewTarget);
@@ -2211,7 +2215,7 @@ namespace HamPocha.UI
             _restrictInput = restrict;
             UpdateInputMask(FocusedControl(explanation), explanation);
 
-            if (FirstDayRound > 0 && !_loader.NeedsHomeNickname)
+            if ((FirstDayRound > 0 || _guidingHomeColor) && !_loader.NeedsHomeNickname)
                 ApplyFirstDayMovement(explanation);
             else
                 _loader.SetTutorialMovementBlocked(blockMovement);
@@ -2227,7 +2231,7 @@ namespace HamPocha.UI
             _mask.BlockAll = GuideInputHandoff;
             _mask.AllowedView = null;
 
-            bool firstDay = FirstDayRound > 0;
+            bool firstDay = FirstDayRound > 0 || _guidingHomeColor;
             bool movementGuide = firstDay ? _firstDayMoves && !_firstDayFree : control == _input.TutorialJoystick;
             bool allowMovementControls = movementGuide && !explanation && !_panning && !_mask.BlockAll && !_loader.NeedsHomeNickname;
             RectTransform sprint = allowMovementControls ? _sprintControl : null;
@@ -2842,7 +2846,7 @@ namespace HamPocha.UI
                 return;
             }
 
-            if (FirstDayRound == 0 && !_loader.NeedsHomeNickname)
+            if (FirstDayRound == 0 && !_guidingHomeColor && !_loader.NeedsHomeNickname)
                 ShowLegacyMentor();
 
             float noticeAlpha = UpdateTutorialCamera();

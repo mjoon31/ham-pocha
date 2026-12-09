@@ -1549,11 +1549,11 @@ namespace HamPocha.UI
                     break;
 
                 case 1:
-                    PresentLesson("시점 버튼으로 배치 모드를 켜세요. 가구 창고 1번 슬롯의 거울을 골라 배치를 누르세요. 빈 칸으로 옮기고 회전한 뒤 배치를 확정해 보세요.");
+                    PresentLesson("우편 보상으로 받은 가구를 골라 보세요. 빈 칸으로 옮기고 회전한 뒤 배치를 확정해 보세요.");
                     break;
 
                 case 2:
-                    if (MirrorPlaced(room))
+                    if (RewardFurniturePlaced(room) || room == null || room.PracticeItem < 0)
                     {
                         State.HomePlacementStage = 0;
                         State.HomeLesson = 3;
@@ -1562,7 +1562,7 @@ namespace HamPocha.UI
                     else
                     {
                         _homePlacement?.RestoreTutorialPractice(State);
-                        PresentAction(_homePlacement?.TutorialMirrorTarget());
+                        PresentAction(_homePlacement?.TutorialRewardTarget());
                     }
                     break;
 
@@ -1591,20 +1591,9 @@ namespace HamPocha.UI
             }
         }
 
-        private static bool MirrorPlaced(HomePlacement room)
+        private static bool RewardFurniturePlaced(HomePlacement room)
         {
-            if (room == null || !room.IsConfigured)
-                return false;
-
-            for (int i = 0; i < room.ItemCount; i++)
-            {
-                HomePlacement.Item item = room.GetItem(i);
-
-                if (item.Id == "Mirror")
-                    return item.Root != null && item.Root.gameObject.activeSelf && !room.IsStored(i);
-            }
-
-            return false;
+            return room != null && room.IsConfigured && room.PracticeItemPlaced;
         }
 
         private void PresentWorldAction(Transform world, Camera camera = null)
@@ -1668,7 +1657,7 @@ namespace HamPocha.UI
             if (page == 5)
                 PresentAction(kitchen.IsBusinessPanelOpen ? null : kitchen.TutorialBusinessButton);
             else if (page == 6)
-                PresentLesson($"영업 패널에서 영업을 시작하거나 마감할 수 있어요. 낮에 개점하고 자정에는 기다리는 손님을 마저 응대하면 자동으로 정산해요. 낮에 마감하면 결산을 확인한 뒤 다시 열 수 있어요. 이제 {FirstForestName}으로 가서 영업 준비에 필요한 재료를 모아 보세요!");
+                PresentLesson($"영업창에서 영업을 시작하거나 마감할 수 있어요. 낮에 개점하고 자정에는 기다리는 손님을 마저 응대하면 자동으로 정산해요. 낮에 마감하면 결산을 확인한 뒤 다시 열 수 있어요. 이제 {FirstForestName}으로 가서 영업 준비에 필요한 재료를 모아 보세요!");
             else
                 PresentWorldAction(kitchen.TutorialExit, kitchen.InteriorCamera);
         }
@@ -1734,7 +1723,7 @@ namespace HamPocha.UI
 
                 case 5:
                     if (!State.NoticeClosed)
-                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업 패널에서 직접 마감할 수도 있어요.");
+                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업창에서 직접 마감할 수도 있어요.");
                     else if (_session.CurrentActivity == PlayerActivity.Business || _station.SummaryPending)
                         PresentAction(kitchen?.TutorialBusinessAction);
                     else

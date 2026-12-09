@@ -116,6 +116,26 @@ namespace HamPocha.Gameplay
             Version++;
         }
 
+        internal bool TrySpendGold(int amount)
+        {
+            if (amount < 0 || _business.Gold < amount)
+                return false;
+            if (amount > 0)
+            {
+                _business.Gold -= amount;
+                Version++;
+            }
+            return true;
+        }
+
+        internal void UndoGoldSpend(int amount)
+        {
+            if (amount <= 0)
+                return;
+            _business.Gold += amount;
+            Version++;
+        }
+
         internal bool GrantTutorialSleepReward()
         {
             TutorialSaveData tutorial = _growth.Tutorial;

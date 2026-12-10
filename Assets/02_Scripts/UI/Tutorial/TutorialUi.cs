@@ -985,7 +985,7 @@ namespace HamPocha.UI
 
         private void BuildSkipControls(RectTransform root, UiSkin skin)
         {
-            RectTransform control = HudLayout.Create("SkipTutorial", root, new Vector2(1, .5f), new Vector2(-205f, 0f), Vector2.one * UiSkin.PrimaryHudButtonSize);
+            RectTransform control = HudLayout.Create("SkipTutorial", root, new Vector2(1, .5f), new Vector2(-205f, 0f), Vector2.one * HudLayout.SecondaryButtonSize);
             Image face = control.gameObject.AddComponent<Image>();
 
             _skipButton = control.gameObject.AddComponent<Button>();

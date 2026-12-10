@@ -375,7 +375,7 @@ namespace HamPocha.Gameplay
             }
 
             BusinessSequence++;
-            _station.PayStaffForOpening();
+            _station.ReserveStaffForOpening();
             _worldClock.SetTutorialOpeningHold(false);
             _openedBusinessDay = _worldClock.BusinessDayNumber;
             SetBusinessState(DailyBusinessState.Open);

@@ -109,6 +109,15 @@ namespace HamPocha.Gameplay
         }
 
         public long Gold { get { return _business.Gold; } }
+        internal long SpendableGold => _business.Gold - _business.PendingStaffWages;
+
+        internal string GoldShortageMessage(int amount)
+        {
+            if (_business.PendingStaffWages > 0 && Gold >= amount && SpendableGold < amount)
+                return Growth.InsufficientGoldMessage + "\n" + Growth.StaffWageShortageMessage;
+
+            return Growth.InsufficientGoldMessage;
+        }
 
         internal void ApplyAdGold(long gold)
         {
@@ -118,7 +127,7 @@ namespace HamPocha.Gameplay
 
         internal bool TrySpendGold(int amount)
         {
-            if (amount < 0 || _business.Gold < amount)
+            if (amount < 0 || SpendableGold < amount)
                 return false;
             if (amount > 0)
             {
@@ -418,13 +427,52 @@ namespace HamPocha.Gameplay
             return Growth.CanBuy(_catalog, _growth, _business, type, index, out reason);
         }
 
-        internal bool CanSetStaffEmployment(StaffKind kind) =>
-            Growth.StaffOwned(_growth, kind) && _session.CurrentActivity == PlayerActivity.FreeRoam && !SummaryPending;
+        internal bool CanSetStaffEmployment(StaffKind kind)
+        {
+            if (!Growth.StaffOwned(_growth, kind) || SummaryPending)
+                return false;
+
+            if (_session.CurrentActivity == PlayerActivity.FreeRoam)
+                return true;
+
+            return _session.CurrentActivity == PlayerActivity.Business && _session.CanTakeNewOrders
+                && !Growth.StaffEmployed(_growth, kind);
+        }
 
         internal bool TrySetStaffEmployment(StaffKind kind, bool employed)
         {
             if (!CanSetStaffEmployment(kind) || Growth.StaffEmployed(_growth, kind) == employed)
+            {
+                Debug.Log($"[Gameplay] event=staff_employment result=rejected reason=state kind={kind} employed={employed}", this);
                 return false;
+            }
+
+            bool duringBusiness = _session.CurrentActivity == PlayerActivity.Business;
+            int wage = StaffWageQuote(kind);
+            int unpaid = duringBusiness ? _business.PendingStaffWages : RequiredStaffWages;
+            if (employed && (long)unpaid + wage > _business.Gold)
+            {
+                string message = Growth.InsufficientGoldMessage;
+                if (unpaid > 0 && Gold >= wage)
+                    message += "\n" + Growth.StaffWageShortageMessage;
+                SetMessage(message);
+                Debug.Log($"[Gameplay] event=staff_employment result=rejected reason=insufficient_gold kind={kind} wage={wage}", this);
+                return false;
+            }
+
+            if (duringBusiness)
+            {
+                if (kind == StaffKind.Pocha)
+                    _business.PochaStaffWage = wage;
+                else
+                {
+                    _business.NightMarketStaffWage = wage;
+                    _business.NightMarketGrillsPaid = Growth.OutdoorCookers(_growth);
+                }
+
+                _business.PendingStaffWages += wage;
+                Debug.Log($"[Gameplay] event=staff_wages result=reserved_mid_business sequence={_session.BusinessSequence} kind={kind} gold={wage}", this);
+            }
 
             int flag = 1 << (int)kind;
             if (employed)
@@ -455,17 +503,17 @@ namespace HamPocha.Gameplay
         internal int StaffWagePaid(StaffKind kind) => kind == StaffKind.Pocha ? _business.PochaStaffWage : _business.NightMarketStaffWage;
         internal int PanelStaffWages => HasPanelSales ? _business.PochaStaffWage + _business.NightMarketStaffWage : 0;
 
-        internal void PayStaffForOpening()
+        internal void ReserveStaffForOpening()
         {
             _business.PochaStaffWage = EmployedWage(StaffKind.Pocha);
             _business.NightMarketStaffWage = EmployedWage(StaffKind.NightMarket);
             _business.NightMarketGrillsPaid = _business.NightMarketStaffWage > 0 ? Growth.OutdoorCookers(_growth) : 0;
             int total = _business.PochaStaffWage + _business.NightMarketStaffWage;
-            _business.Gold = System.Math.Max(0L, _business.Gold - total);
+            _business.PendingStaffWages = total;
             if (total > 0)
             {
                 Version++;
-                Debug.Log($"[Gameplay] event=staff_wages result=paid sequence={_session.BusinessSequence} gold={total} grills={_business.NightMarketGrillsPaid}", this);
+                Debug.Log($"[Gameplay] event=staff_wages result=reserved sequence={_session.BusinessSequence} gold={total} grills={_business.NightMarketGrillsPaid}", this);
             }
         }
 
@@ -994,9 +1042,9 @@ namespace HamPocha.Gameplay
             {
                 case OrderOutcome.Served:
                     ServedCount++;
-                    _business.Gold += System.Math.Min(System.Math.Max(0L, gold), long.MaxValue - _business.Gold);
+                    _business.PendingSalesGold += System.Math.Min(System.Math.Max(0L, gold), long.MaxValue - _business.PendingSalesGold);
                     _business.SalesXp += xp;
-                    _business.DailyGold += gold;
+                    _business.DailyGold += System.Math.Min(System.Math.Max(0L, gold), long.MaxValue - _business.DailyGold);
                     _business.DailyXp += xp;
 
                     if (menu >= 0 && menu < BusinessSaveData.MenuCount)
@@ -1092,6 +1140,14 @@ namespace HamPocha.Gameplay
             _hasSelection = false;
             _insertedCount = 0;
             _business.LastSummaryDay = _statisticsDay;
+            long salesGold = _business.PendingSalesGold;
+            int wages = _business.PendingStaffWages;
+            _business.Gold -= wages;
+            _business.Gold += System.Math.Min(salesGold, long.MaxValue - _business.Gold);
+            _business.PendingSalesGold = 0;
+            _business.PendingStaffWages = 0;
+            Debug.Log($"[Gameplay] event=business_payment result=settled_at_close sequence={_statisticsDay} sales={salesGold} wages={wages}", this);
+
             _business.SummaryServed = ServedCount;
             _business.SummaryWrong = WrongFoodCount;
             _business.SummaryMissed = MissedCount;

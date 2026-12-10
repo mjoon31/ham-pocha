@@ -985,7 +985,7 @@ namespace HamPocha.UI
 
         private void BuildSkipControls(RectTransform root, UiSkin skin)
         {
-            RectTransform control = HudLayout.Create("SkipTutorial", root, new Vector2(1, .5f), new Vector2(-205f, 0f), Vector2.one * UiSkin.PrimaryHudButtonSize);
+            RectTransform control = HudLayout.Create("SkipTutorial", root, new Vector2(1, .5f), new Vector2(-205f, 0f), Vector2.one * HudLayout.SecondaryButtonSize);
             Image face = control.gameObject.AddComponent<Image>();
 
             _skipButton = control.gameObject.AddComponent<Button>();
@@ -1030,9 +1030,15 @@ namespace HamPocha.UI
 
         private bool CanSkipTutorial => State != null && State.Step < 21 && !State.CompletedTutorialSleep && !_loader.NeedsHomeNickname;
 
+        private bool CanShowSkipControl => CanSkipTutorial
+            && !_loader.IsUiOpen
+            && !_loader.IsInteractionOpen
+            && !_loader.IsTravelPromptOpen
+            && !AccountConfirmUi.IsDialogOpen;
+
         private void OpenSkipDialog()
         {
-            if (!CanSkipTutorial || _skipDialog.IsOpen || _loader.IsTransitioning || _loader.IsMenuPaused)
+            if (!CanShowSkipControl || _skipDialog.IsOpen || _loader.IsTransitioning || _loader.IsMenuPaused)
                 return;
 
             if (_panRoutine != null)
@@ -1162,10 +1168,14 @@ namespace HamPocha.UI
                 return;
             }
 
-            bool canSkip = CanSkipTutorial;
+            // 일반 패널의 내용과 닫기 입력을 가리지 않는다. 스킵 확인창은 자체 입력을 유지한다.
+            bool canSkip = CanShowSkipControl;
 
             if (_skipButton.gameObject.activeSelf != canSkip)
+            {
                 _skipButton.gameObject.SetActive(canSkip);
+                Debug.Log($"[UI] event=tutorial_skip_control result={(canSkip ? "shown" : "hidden")} reason=panel_visibility", this);
+            }
 
             Rect bounds = HudLayout.ScreenBounds(Screen.safeArea, Screen.width, Screen.height);
             RectTransform skipControl = (RectTransform)_skipButton.transform;

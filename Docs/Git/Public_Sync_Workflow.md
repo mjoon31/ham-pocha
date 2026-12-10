@@ -90,9 +90,12 @@ Git·Node.js 20 이상을 사용하며 Unity 패키지는 추가하지 않는다
 
 ## 최초 인증과 복구
 
-공개 ham-pocha 하나에만 Contents/PR/Issues Read and write를 가진 Fine-grained Token을 만들고 비공개 저장소 Actions Secrets (비공개 링크)의 PUBLIC_SYNC_TOKEN에 보관한다. 비공개 조회는 기본 GITHUB_TOKEN read 권한만 사용한다. App을 사용해도 같은 repository·권한으로 제한한다. 토큰을 채팅·파일·로그에 넣지 않는다. 연결 도구에는 token 발급/Secrets 등록 기능이 없고 확인한 IAB는 비로그인 상태다.
+1. 개발자가 [Fine-grained token](https://github.com/settings/personal-access-tokens/new)을 생성한다. Resource owner는 공개 저장소 소유자, Repository access는 공개 ham-pocha 하나를 선택하고 Contents, Issues, Pull requests를 각각 Read and write로 설정한다. 비공개 저장소를 읽는 데는 기본 GITHUB_TOKEN의 읽기 권한을 사용한다.
+2. 개발자가 비공개 저장소 Actions Secrets (비공개 링크)의 Repository secrets에서 PUBLIC_SYNC_TOKEN을 새 값으로 교체한다. 토큰 값은 GitHub 입력란에서만 사용한다. 앱 인증을 쓰는 경우에도 공개 저장소와 필요한 권한으로 범위를 제한한다.
+3. 기존 기록에 HTTP 401이 있으면 Secret 교체 전까지 반복 재실행을 보류한다. 교체 뒤 비공개 저장소의 Public Sync에서 Run workflow를 한 번 실행한다. 최신 dev의 파일과 검수한 이슈를 확인할 때는 pr_number를 비워 둔다. 특정 PR 상태를 다시 맞출 때만 해당 원본 PR 번호를 입력한다.
+4. 실행 URL과 결과, 공개 dev SHA, 관련 파일·이슈의 실제 반영 상태를 확인한다. 적용할 변경이 없으면 기존 결과가 그대로 유지되는지 확인한다. HTTP 401이 이어지면 Secret의 저장소·이름과 토큰 만료·폐기 여부를, HTTP 403·404면 실패한 요청의 대상과 토큰 권한을 확인한다. 경과 시간은 비공개 운영 규칙에 따라 기록한다.
 
-commit/push 또는 공개 전송 중간 실패 시 성공 이력을 보존하고 재실행한다. 공개 수동 수정은 충돌로 보고하며 덮어쓰지 않는다. secret·권한·보호·필수 검사 문제를 해결한 뒤 Re-run jobs를 사용한다. default main에 workflow가 배치된 이후 Run workflow의 pr_number로 대응 PR을 재조정할 수 있다. 최초에는 dev push/PR 이벤트로 시작한다.
+commit/push 또는 공개 전송 중간 실패 시 성공 이력을 보존하고, 실패 원인을 정리한 뒤 필요한 범위만 재실행한다. 공개 수동 수정은 기존 내용을 보존하고 검수한 스냅샷에 통합한다.
 
 ## 공식 근거
 

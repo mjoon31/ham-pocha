@@ -11,7 +11,7 @@
 <p align="center"><strong>장르</strong> 캐주얼 경영 시뮬레이션</p>
 <p align="center"><strong>담당 역할</strong> 게임 설계 | AI 작업 지시와 검수 | Android 실기기 테스트</p>
 <p align="center"><strong>기술 스택</strong> Unity 2022.3.62f3 | C# | URP | Firebase</p>
-<p align="center"><strong>초기 제작 기간</strong> 2026.11.05 ~ 11.06, 11.11 ~ 11.23<br>이후 비공개 테스트 피드백 반영과 출시 준비를 이어가고 있습니다.</p>
+<p align="center"><strong>초기 개발 기간</strong> 2026.11.05 ~ 11.06, 11.11 ~ 11.23<br><strong>후속 개발 기간</strong> 2026.11.24 ~ 12.10<br>스토어 출시 준비 중입니다.</p>
 
 <p align="center">
   <a href="https://mjoon31.github.io/mjoon31/projects/ham-pocha/">프로젝트 상세 소개</a>

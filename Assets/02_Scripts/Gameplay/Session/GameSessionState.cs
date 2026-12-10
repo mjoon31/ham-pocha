@@ -45,7 +45,7 @@ namespace HamPocha.Gameplay
 
         public int LastOrderMinute { get { return ClosingHour * 60; } }
 
-        public string BusinessHoursText => "12:00~24:00 · 하루 한 번 개점";
+        public string BusinessHoursText => "06:00~24:00 · 당일 재개점 가능";
         public int CompletedExplorations { get; private set; }
         public int CompletedBusinesses { get; private set; }
         public int BusinessSequence { get; private set; }

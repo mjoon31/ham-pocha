@@ -1106,7 +1106,7 @@ namespace HamPocha.Gameplay
             bool success = open ? _loader.TryStopBusiness(out message) : _loader.TryStartBusiness(_market, out message);
 
             if (!success && !open && message == GameSessionState.BusinessFatigueRequirement)
-                _hud.ShowLockedNotice("현재 햄스터의 피로가 부족해요.", true, false, "피로 부족");
+                _hud.ShowLockedNotice("현재 햄스터의 피로가 부족해요.", true, false, "안내");
             else if (!success && !open && Sales.Gold < Sales.RequiredStaffWages)
                 NotifyLocked(message, "staff_wages");
 
@@ -1350,7 +1350,6 @@ namespace HamPocha.Gameplay
             }
             else if (Stock.CanChangeMenu(slot))
             {
-                GiveCookerToPlayer(slot);
                 OpenWheel(Wheel.Cook, slot);
             }
             else
@@ -1465,7 +1464,7 @@ namespace HamPocha.Gameplay
             "강조된 재료를 골라 1개를 꺼내세요",
             "강조된 주문 메뉴를 고르세요",
             "슬롯을 터치하거나 조이스틱으로 가리킨 뒤 상호작용을 누르세요",
-            "정오가 되면 화면 오른쪽의 영업 버튼에서 영업을 시작할 수 있어요. 개점은 하루 한 번이에요",
+            "오전 6시부터 영업 버튼으로 개점할 수 있어요. 마감 후 결산을 확인하면 자정 전까지 다시 열 수 있어요",
             "손에 든 물건을 냉장고나 보관대에 넣으세요",
             "냉장고 가까이에서 상호작용하고 ‘일괄 보관’을 고르세요",
             "완성 음식을 든 채 같은 메뉴 아이콘이 뜬 손님에게 가세요. 상호작용하면 서빙돼요",
@@ -2421,7 +2420,7 @@ namespace HamPocha.Gameplay
             else
             {
                 CloseWheel();
-                PlayInteractionAndLog(Stock.SelectMenu(cook, item - 5), "select_recipe");
+                PlayInteractionAndLog(SelectPlayerRecipe(cook, item - 5), "select_recipe");
             }
         }
 
@@ -3099,6 +3098,8 @@ namespace HamPocha.Gameplay
                 cook.LastStaffMenu = 0;
             }
             Stock.State.LastStaffGrill = 0;
+            Stock.State.StaffHandOrder = 0;
+            Stock.ReturnStaffHand();
             ResetStaffRoute();
             CloseOrders();
             Stock.CancelSkewerCooks();
@@ -3151,6 +3152,7 @@ namespace HamPocha.Gameplay
             }
 
             order.ExitOutcome = outcome;
+            order.PlayerCooking = false;
             order.Phase = 4;
             order.Remaining = outcome == OrderOutcome.BusinessClosed ? WalkSeconds : WalkSeconds + PoseMotion.ReactionHoldSeconds;
 

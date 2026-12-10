@@ -22,6 +22,10 @@ namespace HamPocha.Gameplay
 
         public bool Started;
         public int StaffOrder;
+        // 직원 조리의 출처다. 배정이 풀려도 저장 복원 때 수동 작업으로 바꾸지 않는다.
+        public bool StaffPrepared;
+        // 0은 미선점, -1은 주문 연결 전 플레이어 선택, 양수는 맡은 주문 번호다.
+        public int PlayerOrder;
 
         public bool Ready { get { return Started && Remaining <= 0; } }
     }
@@ -43,6 +47,8 @@ namespace HamPocha.Gameplay
         public float StaffWait;
         // 현재 조리 중인 한 개를 포함하며 예약할 때 재료를 차감한다.
         public int StaffReserved;
+        // 아직 재료를 차감하지 않은 나머지 투입 횟수. 구 저장은 0이다.
+        public int StaffLoadRemaining;
         public int LastStaffMenu;
     }
 
@@ -53,6 +59,7 @@ namespace HamPocha.Gameplay
         public int Phase;
         public int Menu;
         public int Sequence;
+        public bool PlayerCooking;
         public int WarnedPhase;
         public int ResidentTicket;
         public int Gold;
@@ -71,6 +78,9 @@ namespace HamPocha.Gameplay
         public int Hand = -1;
         // 0은 빈 두 번째 손이다. 이전 저장에는 이 필드가 없다.
         public int SecondHand;
+        // 직원의 실제 운반품. 0은 없음, 양수는 플레이어 품목 키+1이다.
+        public int StaffHand;
+        public int StaffHandOrder;
         public int StaffGrillSlot;
         public int LastStaffGrill;
         // 포차 직원이 다음 접시를 건넬 때까지의 게임 시간(초).
@@ -311,6 +321,19 @@ namespace HamPocha.Gameplay
 
             RestoreIngredients(State.Inside);
             RestoreIngredients(State.Outside);
+            // 구 저장은 플레이어 선점 필드가 없다. 실제 투입/조리 중인 수동 작업만 보완한다.
+            foreach (KitchenCook cook in State.Inside)
+            {
+                if (cook.StaffOrder > 0)
+                    cook.StaffPrepared = true;
+                if (cook.StaffPrepared || cook.PlayerOrder != 0 || cook.Menu < 0)
+                    continue;
+                bool working = cook.Started;
+                foreach (int count in cook.Ingredients)
+                    working |= count > 0;
+                if (working)
+                    cook.PlayerOrder = -1;
+            }
 
             foreach (KitchenCook cook in State.Inside)
                 RestoreIngredientOrder(cook);
@@ -468,6 +491,8 @@ namespace HamPocha.Gameplay
                 return true;
 
             if (data.Hand < -1
+                || data.StaffHand < 0 || data.StaffHand > Inventory.IndoorItemKeyCount
+                || data.StaffHandOrder < 0 || (data.StaffHand == 0 && data.StaffHandOrder != 0)
                 || data.Hand >= Inventory.IndoorItemKeyCount
                 || data.SecondHand < 0
                 || (data.SecondHand > 0 && (!Inventory.IsIngredientKey(data.Hand)
@@ -547,6 +572,9 @@ namespace HamPocha.Gameplay
                     || !IsSeconds(cook.Remaining)
                     || !IsStaffWait(cook.StaffWait, PochaKitchen.StaffSkewerInterval)
                     || cook.StaffReserved < 0 || cook.StaffReserved > StaffSkewerBatch
+                    || cook.StaffLoadRemaining < 0 || cook.StaffLoadRemaining >= StaffSkewerBatch
+                    || cook.StaffLoadRemaining + cook.StaffReserved > StaffSkewerBatch
+                    || (cook.StaffLoadRemaining > 0 && (cook.Selection == 0 || cook.Queued != 0 || cook.NeedsSelection))
                     || cook.LastStaffMenu < 0 || cook.LastStaffMenu > OutdoorMenu.RecipeCount
                     || (cook.StaffReserved > 0 && (cook.Selection == 0 || cook.Queued != 0 || cook.NeedsSelection))
                     || (cook.Started && (cook.Selection == 0 || cook.NeedsSelection))
@@ -572,6 +600,8 @@ namespace HamPocha.Gameplay
                     || cook.LastRecipe < 0
                     || cook.LastRecipe > 7
                     || cook.StaffOrder < 0
+                    || cook.PlayerOrder < -1
+                    || (cook.PlayerOrder != 0 && (cook.Menu < 0 || cook.StaffOrder > 0 || cook.StaffPrepared))
                     || (cook.StaffOrder > 0 && cook.Menu < 0)
                     || !IsSeconds(cook.Remaining)
                     || cook.Ingredients == null
@@ -1238,12 +1268,16 @@ namespace HamPocha.Gameplay
 
         internal bool PrepareStaffCook(int slot, KitchenOrder order)
         {
-            if (!CanChangeMenu(slot) || order.Phase != 3 || order.Sequence <= 0 || !IsUnlocked(order.Menu))
+            if (!CanChangeMenu(slot) || State.Inside[slot].PlayerOrder > 0 || order.PlayerCooking
+                || order.Phase != 3 || order.Sequence <= 0 || !IsUnlocked(order.Menu))
                 return false;
 
             KitchenCook cook = State.Inside[slot];
             cook.Menu = order.Menu;
+            cook.LastRecipe = order.Menu + 1;
+            cook.PlayerOrder = 0;
             cook.StaffOrder = order.Sequence;
+            cook.StaffPrepared = true;
             Debug.Log($"[Gameplay] event=staff_cook result=recipe_selected slot={slot + 1} order={order.Sequence}");
             return true;
         }
@@ -1310,6 +1344,128 @@ namespace HamPocha.Gameplay
                 return false;
 
             State.Inside[slot] = new KitchenCook { Menu = cook.LastRecipe - 1, LastRecipe = cook.LastRecipe };
+            return true;
+        }
+
+        internal int FindStaffStoredItem(int key)
+        {
+            for (int slot = 0; slot < State.Food.Length; slot++)
+                if (StoredItem(slot) == key)
+                    return slot;
+            return -1;
+        }
+
+        internal bool TakeStaffStoredItem(int slot, int key, int order)
+        {
+            if (State.StaffHand != 0 || slot < 0 || slot >= State.Food.Length || StoredItem(slot) != key)
+                return false;
+            State.StaffHand = key + 1;
+            State.StaffHandOrder = order;
+            State.Food[slot] = -1;
+            State.FoodStorageOrder.Remove(slot);
+            Debug.Log($"[Gameplay] event=staff_pickup result=stored_item slot={slot + 1} key={key} order={order}");
+            return true;
+        }
+
+        internal bool TakeStaffCook(int slot, KitchenOrder order)
+        {
+            KitchenCook cook = State.Inside[slot];
+            if (State.StaffHand != 0 || !cook.Ready || cook.StaffOrder != order.Sequence || cook.Menu != order.Menu
+                || order.Sequence <= 0 || order.Phase != 3 || order.Remaining <= 0f || order.PlayerCooking)
+                return false;
+            State.StaffHand = cook.Menu + 6;
+            State.StaffHandOrder = order.Sequence;
+            State.Inside[slot] = new KitchenCook { LastRecipe = cook.Menu + 1, Menu = cook.Menu };
+            Debug.Log($"[Gameplay] event=staff_pickup result=cooked_food slot={slot + 1} order={order.Sequence}");
+            return true;
+        }
+
+        internal bool TakeStaffFridgeIngredient(IngredientType ingredient, int order)
+        {
+            if (State.StaffHand != 0 || !_inventory.TryTakeFridge(ingredient))
+                return false;
+            State.StaffHand = Inventory.IngredientKey(ingredient) + 1;
+            State.StaffHandOrder = order;
+            return true;
+        }
+
+        internal bool InsertStaffHand(int slot)
+        {
+            int key = State.StaffHand - 1;
+            KitchenCook cook = State.Inside[slot];
+            if (!Inventory.IsIngredientKey(key) || cook.Started || cook.Menu < 0
+                || cook.StaffOrder != State.StaffHandOrder || cook.StaffOrder <= 0)
+                return false;
+            int ingredient = (int)Inventory.KeyIngredient(key);
+            if (cook.Ingredients[ingredient] >= Need(cook.Menu, ingredient))
+                return false;
+            cook.Ingredients[ingredient]++;
+            if (cook.IngredientOrder == null)
+                cook.IngredientOrder = new List<int>();
+            cook.IngredientOrder.Add(ingredient);
+            ClearStaffHand();
+            StartStaffCook(slot);
+            Debug.Log($"[Gameplay] event=staff_cook result=held_ingredient_inserted slot={slot + 1} ingredient={ingredient}");
+            return true;
+        }
+
+        internal bool ServeStaffHand(KitchenOrder order)
+        {
+            if (State.StaffHand != order.Menu + 6 || State.StaffHandOrder != order.Sequence
+                || order.Phase != 3 || order.Remaining <= 0f || order.PlayerCooking)
+                return false;
+            ClearStaffHand();
+            return true;
+        }
+
+        internal bool ReturnStaffHand()
+        {
+            if (State.StaffHand == 0)
+                return true;
+            int key = State.StaffHand - 1;
+            bool returned = TryStoreItem(key);
+            if (!returned && Inventory.IsIngredientKey(key))
+                returned = _inventory.TryReturnKitchenIngredient(Inventory.KeyIngredient(key), 1);
+            if (!returned && Inventory.IsFoodKey(key))
+            {
+                for (int slot = 0; slot < State.Inside.Length; slot++)
+                {
+                    if (!CanChangeMenu(slot) || State.Inside[slot].PlayerOrder > 0)
+                        continue;
+                    State.Inside[slot] = new KitchenCook { Menu = key - 5, LastRecipe = key - 4,
+                        Started = true, StaffPrepared = true };
+                    returned = true;
+                    break;
+                }
+            }
+            if (!returned)
+                return false;
+            ClearStaffHand();
+            Debug.Log("[Gameplay] event=staff_hand result=returned");
+            return true;
+        }
+
+        private void ClearStaffHand()
+        {
+            State.StaffHand = 0;
+            State.StaffHandOrder = 0;
+        }
+
+        internal bool HasStaffIngredients(int menu, KitchenCook cook = null)
+        {
+            foreach (RecipeIngredient need in Recipe(menu).Ingredients)
+            {
+                int available = _inventory.GetStorageCount(need.Ingredient);
+                for (int slot = 0; slot < State.Food.Length; slot++)
+                    if (StoredItem(slot) == Inventory.IngredientKey(need.Ingredient))
+                        available++;
+                if (cook != null)
+                    available += cook.Ingredients[(int)need.Ingredient];
+                if (State.StaffHand == Inventory.IngredientKey(need.Ingredient) + 1)
+                    available++;
+                if (available < need.Count)
+                    return false;
+            }
             return true;
         }
 
@@ -1530,6 +1686,8 @@ namespace HamPocha.Gameplay
         private int IndoorIngredientCount(int ingredient)
         {
             int count = _inventory.GetStorageCount((IngredientType)ingredient);
+            if (State.StaffHand == Inventory.IngredientKey((IngredientType)ingredient) + 1)
+                count++;
 
             if (State.Hand == Inventory.IngredientKey((IngredientType)ingredient))
                 count++;
@@ -1581,6 +1739,8 @@ namespace HamPocha.Gameplay
         private int FoodAvailable(int menu)
         {
             int count = State.Hand == menu + 5 ? 1 : 0;
+            if (State.StaffHand == menu + 6)
+                count++;
 
             foreach (int food in State.Food)
                 if (food == menu)
@@ -1595,7 +1755,7 @@ namespace HamPocha.Gameplay
 
         internal bool HasReadyFood(int menu)
         {
-            if (State.Hand == menu + 5 || Array.IndexOf(State.Food, menu) >= 0)
+            if (State.Hand == menu + 5 || State.StaffHand == menu + 6 || Array.IndexOf(State.Food, menu) >= 0)
                 return true;
 
             foreach (KitchenCook cook in State.Inside)

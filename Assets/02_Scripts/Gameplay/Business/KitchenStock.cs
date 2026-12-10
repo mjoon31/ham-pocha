@@ -1108,7 +1108,7 @@ namespace HamPocha.Gameplay
                 if (!IsSkewerUnlocked(menu))
                     continue;
                 OutdoorRecipe recipe = Skewer(menu);
-                if (ProtectsSkewerIngredients(recipe) || !_inventory.HasFridgePortions(recipe.Ingredients, StaffSkewerBatch))
+                if (ProtectsSkewerIngredients(recipe) || !_inventory.HasFridgePortions(recipe.Ingredients, 1))
                     continue;
 
                 int rank = menu == otherMenu ? 2 : menu == ownMenu ? 1 : 0;
@@ -1151,15 +1151,34 @@ namespace HamPocha.Gameplay
                 return false;
 
             int menu = ChooseStaffSkewer(slot, UnityEngine.Random.value);
-            if (menu < 0 || !_inventory.TryConsumeFridgePortions(Skewer(menu).Ingredients, StaffSkewerBatch))
+            if (menu < 0 || !_inventory.TryConsumeFridgePortions(Skewer(menu).Ingredients, 1))
                 return false;
 
             cook.Selection = menu + 1;
             cook.LastStaffMenu = menu + 1;
-            cook.StaffReserved = StaffSkewerBatch;
+            cook.StaffReserved = 1;
+            cook.StaffLoadRemaining = StaffSkewerBatch - 1;
             cook.NeedsSelection = false;
             State.LastStaffGrill = slot + 1;
-            Debug.Log($"[Gameplay] event=staff_skewer result=reserved slot={slot + 1} menu={menu} count={StaffSkewerBatch}");
+            Debug.Log($"[Gameplay] event=staff_skewer result=loaded slot={slot + 1} menu={menu} count=1 remaining={cook.StaffLoadRemaining}");
+            return true;
+        }
+
+        internal bool TryLoadStaffSkewer(int slot)
+        {
+            OutdoorCook cook = State.SkewerCooks[slot];
+            if (cook.StaffLoadRemaining <= 0)
+                return false;
+            OutdoorRecipe recipe = Skewer(cook.Selection - 1);
+            if (recipe == null || !_inventory.TryConsumeFridgePortions(recipe.Ingredients, 1))
+            {
+                cook.StaffLoadRemaining = 0;
+                Debug.Log($"[Gameplay] event=staff_skewer result=loading_stopped reason=ingredients slot={slot + 1}");
+                return false;
+            }
+            cook.StaffReserved++;
+            cook.StaffLoadRemaining--;
+            Debug.Log($"[Gameplay] event=staff_skewer result=loaded slot={slot + 1} count={cook.StaffReserved} remaining={cook.StaffLoadRemaining}");
             return true;
         }
 
@@ -1202,6 +1221,7 @@ namespace HamPocha.Gameplay
             cook.Remaining = 0f;
             cook.Queued = 0;
             cook.StaffReserved = 0;
+            cook.StaffLoadRemaining = 0;
             cook.NeedsSelection = true;
             _outdoorWait[slot] = 0;
             _outdoorCompletion[slot] = 0f;

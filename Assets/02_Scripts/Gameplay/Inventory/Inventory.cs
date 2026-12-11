@@ -410,6 +410,35 @@ namespace HamPocha.Gameplay
             return true;
         }
 
+        internal bool TryReplaceFridgeRecipe(RecipeIngredient[] previous, int portions, RecipeIngredient[] next, out bool missingIngredients)
+        {
+            missingIngredients = false;
+            // 직원의 미완료 재료 반환과 새 조리 재료 차감을 함께 검증한다.
+            var updated = (int[])_fridge.Clone();
+            foreach (RecipeIngredient item in previous)
+            {
+                int index = (int)item.Ingredient;
+                updated[index] += item.Count * portions;
+                if (updated[index] > FridgeLimit)
+                    return false;
+            }
+
+            foreach (RecipeIngredient item in next)
+            {
+                int index = (int)item.Ingredient;
+                updated[index] -= item.Count;
+                if (updated[index] < 0)
+                {
+                    missingIngredients = true;
+                    return false;
+                }
+            }
+
+            Array.Copy(updated, _fridge, _fridge.Length);
+            Version++;
+            return true;
+        }
+
         public bool TryTakeFridge(IngredientType ingredient)
         {
             int index = (int)ingredient;

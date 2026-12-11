@@ -106,6 +106,11 @@ namespace HamPocha.Gameplay
         private const float CookerNeighborReach = .77f;
         private const float CookerAisleReach = .82f;
         private const float CookerFrontReach = .42f;
+        private const float CarriedItemEdgeFade = .20f;
+        private const float CarriedItemTopClearance = .035f;
+        private const float CookerInsertHalfAngle = 45f;
+        private const float CookerFacingGap = 12f;
+        private const float CookerContinuationAngleTie = 1f;
         private const float StorageRange = .90f;
         private const float WalkSeconds = 1.3f;
         private const float ReplacementArrivalSeconds = 5f;
@@ -190,6 +195,7 @@ namespace HamPocha.Gameplay
         private Transform _village;
         private readonly Transform[] _cook = new Transform[3];
         private readonly Vector3[] _cookApproaches = new Vector3[3];
+        private readonly Bounds[] _cookVisualBounds = new Bounds[3];
         private readonly Transform[] _outdoor = new Transform[3];
         private readonly Transform[] _order = new Transform[3];
         private readonly Transform[] _guestPoints = new Transform[3];
@@ -205,10 +211,13 @@ namespace HamPocha.Gameplay
         private int _shownSecondHand = -2;
         private GameObject _insideHeldVisual, _outsideHeldVisual;
         private GameObject _insideSecondVisual;
+        private CarriedItemHeight _insideHeldHeight, _insideSecondHeight;
         private readonly int[] _wheelItems = new int[7];
         private readonly int[] _depositedIngredients = new int[HamPocha.Gameplay.Inventory.IngredientTypeCount];
         private Wheel _wheel;
         private int _wheelCook;
+        private bool _staffGrillPromptOpen;
+        private bool _outdoorTakeoverWheel;
         private int _wheelSize;
         private int _selected = -1;
         private bool _loading;
@@ -385,6 +394,9 @@ namespace HamPocha.Gameplay
         private double _pendingInsideTargetSince;
         private readonly List<PlayerWorldInteraction.InteractionCandidate> _targets = new List<PlayerWorldInteraction.InteractionCandidate>(12);
         private readonly List<(Target type, int slot)> _targetUses = new List<(Target, int)>(12);
+        private readonly List<int> _baseCookerTargets = new List<int>(3);
+        private readonly List<int> _continuingCookerTargets = new List<int>(2);
+        private readonly List<PlayerWorldInteraction.InteractionCandidate> _insertTargets = new List<PlayerWorldInteraction.InteractionCandidate>(3);
         private bool _wasOpen;
 
         private bool IsIntro
@@ -439,6 +451,7 @@ namespace HamPocha.Gameplay
 
         private void OnDisable()
         {
+            CloseStaffGrillPrompt();
             ClearTarget();
             RenderPipelineManager.beginCameraRendering -= BeginGuestRendering;
             RenderPipelineManager.endCameraRendering -= EndGuestRendering;
@@ -456,6 +469,7 @@ namespace HamPocha.Gameplay
 
         private void OnTravel()
         {
+            CloseStaffGrillPrompt();
             CloseWheel();
             CloseBusinessPanel();
 
@@ -488,6 +502,8 @@ namespace HamPocha.Gameplay
 
         public void Restore(KitchenSaveData data)
         {
+            CloseStaffGrillPrompt();
+            CloseWheel();
             ClearTarget();
             ResetStaffRoute();
             Stock.Restore(data);
@@ -564,6 +580,8 @@ namespace HamPocha.Gameplay
             }
 
             RefreshHandVisual();
+            ApplyCarriedItemHeight(_insideHeldHeight);
+            ApplyCarriedItemHeight(_insideSecondHeight);
 
             if (_loader.CurrentScene != SceneType.Village || _loader.IsTransitioning)
                 return;
@@ -770,6 +788,10 @@ namespace HamPocha.Gameplay
             for (int i = 0; i < _cook.Length; i++)
             {
                 Transform cooker = _cook[i];
+                Transform stoveVisual = cooker.Find("StoveVisual/Model");
+                if (stoveVisual != null)
+                    _cookVisualBounds[i] = CookingProps.Measure(stoveVisual);
+
                 BoxCollider footprint = cooker.GetComponent<BoxCollider>();
 
                 if (footprint == null || !footprint.enabled)
@@ -1363,8 +1385,10 @@ namespace HamPocha.Gameplay
                 LogAction("cooking");
             else if (Stock.CanInsert(slot))
             {
-                GiveCookerToPlayer(slot);
-                PlayInteractionAndLog(Stock.Insert(slot), "ingredient_insert");
+                bool inserted = Stock.Insert(slot);
+                if (inserted)
+                    GiveCookerToPlayer(slot);
+                PlayInteractionAndLog(inserted, "ingredient_insert");
             }
             else if (Stock.CanChangeMenu(slot))
             {
@@ -1383,20 +1407,13 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            OutdoorCook cook = Stock.State.SkewerCooks[slot];
-
-            if (cook.StaffReserved > 0)
+            if (Stock.HasStaffGrillWork(slot))
             {
-                if (!_session.CanTakeNewOrders || !Stock.RefundSkewerCook(slot))
-                {
-                    NotifyLocked("직원의 화로 재료를 반환할 수 없어요", "staff_skewer_refund_failed");
-                    return;
-                }
-
-                _loader.GetComponent<GameSave>()?.RequestSave();
-                Debug.Log($"[Gameplay] event=staff_skewer result=yielded_to_player slot={slot + 1}", this);
+                ShowStaffGrillPrompt(slot);
+                return;
             }
 
+            OutdoorCook cook = Stock.State.SkewerCooks[slot];
             if (!cook.Started)
             {
                 OpenWheel(Wheel.Outdoor, slot);
@@ -1407,7 +1424,36 @@ namespace HamPocha.Gameplay
             QueueOutdoorRecipe(slot, cook.Selection - 1);
         }
 
-        private void QueueOutdoorRecipe(int slot, int menu)
+        private async void ShowStaffGrillPrompt(int slot)
+        {
+            if (_staffGrillPromptOpen || !_session.CanTakeNewOrders || AccountConfirmUi.IsDialogOpen)
+                return;
+
+            _staffGrillPromptOpen = true;
+            _loader.SetUiOpen(this, true);
+            bool accepted = await AccountConfirmUi.AskForStaffGrill(_hud.KitchenFont, slot);
+            if (this == null || !_staffGrillPromptOpen)
+                return;
+
+            CloseStaffGrillPrompt();
+            if (accepted && CanShow && !IsInside && !HasWheel && _session.CanTakeNewOrders && !Sales.SummaryPending)
+                OpenWheelCore(Wheel.Outdoor, slot, takeOver: true);
+        }
+
+        private void CloseStaffGrillPrompt()
+        {
+            if (!_staffGrillPromptOpen)
+                return;
+
+            _staffGrillPromptOpen = false;
+            AccountConfirmUi.DismissStaffGrill();
+            if (_loader != null)
+                _loader.SetUiOpen(this, false);
+        }
+
+        private void QueueOutdoorRecipe(int slot, int menu) => QueueOutdoorRecipeCore(slot, menu, takeOver: false);
+
+        private void QueueOutdoorRecipeCore(int slot, int menu, bool takeOver)
         {
             if (!_session.CanTakeNewOrders)
             {
@@ -1416,14 +1462,26 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            bool accepted = Stock.TryQueueSkewer(slot, menu, out string message, out bool missingIngredients);
+            bool accepted = takeOver
+                ? Stock.TryTakeOverSkewer(slot, menu, out string message, out bool missingIngredients)
+                : Stock.TryQueueSkewer(slot, menu, out message, out missingIngredients);
             if (accepted)
+            {
                 Stock.State.StaffGrillSlot = slot + 1;
+                if (takeOver)
+                    _loader.GetComponent<GameSave>()?.RequestSave();
+            }
 
             if (missingIngredients)
             {
                 NotifyLocked(message, "outdoor_ingredients_missing", missingIngredients: true);
 
+                return;
+            }
+
+            if (takeOver && !accepted)
+            {
+                NotifyLocked(message, "staff_grill_takeover_rejected");
                 return;
             }
 
@@ -1736,7 +1794,8 @@ namespace HamPocha.Gameplay
 
             if (!IsInside && !cook.Started)
             {
-                int selection = Stock.State.SkewerCooks[index].Selection;
+                OutdoorCook grill = Stock.State.SkewerCooks[index];
+                int selection = !grill.Started && grill.StaffReady > 0 ? grill.StaffReadyMenu : grill.Selection;
 
                 if (selection > 0)
                     return SkewerKeyStart + selection - 1;
@@ -1852,6 +1911,8 @@ namespace HamPocha.Gameplay
         {
             _targets.Clear();
             _targetUses.Clear();
+            _baseCookerTargets.Clear();
+            _continuingCookerTargets.Clear();
 
             Vector3 pos = IsInside ? InsideBody.position : _loader.PlayerBody.position;
             Vector3 facing = IsInside ? InsideMotor.FacingDirection : _interaction.FacingDirection;
@@ -1876,7 +1937,7 @@ namespace HamPocha.Gameplay
                 for (int i = 0; i < 3; i++)
                 {
                     if (recoverCooker ? Stock.CanRecoverIngredient(i) : CanInteractWithCooker(i))
-                        ConsiderCooker(i, pos);
+                        ConsiderCooker(i, pos, facingPosition, facing, !recoverCooker);
 
                     if (!recoverCooker && CanInteractWithOrder(i))
                         ConsiderOrder(i, pos, facingPosition, facing);
@@ -1896,17 +1957,121 @@ namespace HamPocha.Gameplay
             int chosen = IsInside ? ChooseFacingOrder(facingPosition, facing) : -1;
 
             if (chosen >= 0)
+            {
                 _ambiguous = false;
+            }
+            else if (TryChooseContinuingCooker(facingPosition, facing, out chosen, out _ambiguous)
+                || TryChooseIngredientCooker(facingPosition, facing, out chosen, out _ambiguous))
+            {
+                _pendingInsideTarget = default;
+            }
             else
+            {
                 chosen = _interaction.ChooseInteraction(_targets, pos, facing, out _ambiguous);
 
-            if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
-                chosen = StabilizeInsideTarget(chosen);
+                if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
+                    chosen = StabilizeInsideTarget(chosen);
+            }
 
             if (chosen >= 0)
                 (_near, _nearSlot) = _targetUses[chosen];
             else
                 _near = Target.None;
+        }
+
+        private bool TryChooseContinuingCooker(Vector3 position, Vector3 facing, out int chosen, out bool ambiguous)
+        {
+            chosen = -1;
+            ambiguous = false;
+            float bestAngle = float.PositiveInfinity;
+
+            foreach (int index in _continuingCookerTargets)
+            {
+                float angle = GetFacingAngle(_targets[index].Position, position, facing);
+                if (angle < bestAngle)
+                {
+                    chosen = index;
+                    bestAngle = angle;
+                }
+            }
+
+            if (chosen < 0)
+                return false;
+
+            for (int other = 0; other < _targets.Count; other++)
+            {
+                if (other == chosen)
+                    continue;
+
+                float angle = GetFacingAngle(_targets[other].Position, position, facing);
+                if (angle + CookerContinuationAngleTie < bestAngle)
+                    return false;
+
+                var target = _targetUses[other];
+                if (angle <= bestAngle + CookerContinuationAngleTie && target.type == Target.Cook && Stock.CanInsert(target.slot))
+                {
+                    chosen = -1;
+                    ambiguous = true;
+                    return true;
+                }
+
+                if (angle < bestAngle)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool TryChooseIngredientCooker(Vector3 position, Vector3 facing, out int chosen, out bool ambiguous)
+        {
+            chosen = -1;
+            ambiguous = false;
+
+            if (_baseCookerTargets.Count == 0)
+                return false;
+
+            _insertTargets.Clear();
+
+            foreach (int index in _baseCookerTargets)
+            {
+                float angle = GetFacingAngle(_targets[index].Position, position, facing);
+
+                if (angle > CookerInsertHalfAngle)
+                    continue;
+
+                // 플레이어가 다른 조리대나 보관 시설을 뚜렷하게 향하면 기존 선택을 유지한다.
+                bool facesAnotherTarget = false;
+                for (int other = 0; other < _targets.Count; other++)
+                {
+                    if (_baseCookerTargets.Contains(other))
+                        continue;
+
+                    float otherAngle = GetFacingAngle(_targets[other].Position, position, facing);
+                    if (otherAngle <= OrderFacingHalfAngle && angle - otherAngle >= CookerFacingGap)
+                    {
+                        facesAnotherTarget = true;
+                        break;
+                    }
+                }
+
+                if (!facesAnotherTarget)
+                    _insertTargets.Add(_targets[index]);
+            }
+
+            if (_insertTargets.Count == 0)
+                return false;
+
+            int pick = _interaction.ChooseInteraction(_insertTargets, position, facing, out ambiguous);
+
+            if (pick >= 0)
+                foreach (int index in _baseCookerTargets)
+                    if (_targets[index].Target == _insertTargets[pick].Target)
+                    {
+                        chosen = index;
+                        break;
+                    }
+
+            return true;
         }
 
         private int StabilizeInsideTarget(int chosen)
@@ -2144,7 +2309,7 @@ namespace HamPocha.Gameplay
                 minAlong -= CookerNeighborReach;
         }
 
-        private void ConsiderCooker(int slot, Vector3 player)
+        private void ConsiderCooker(int slot, Vector3 player, Vector3 facingPosition, Vector3 facing, bool allowInsertPriority)
         {
             Transform cooker = _cook[slot];
 
@@ -2166,12 +2331,16 @@ namespace HamPocha.Gameplay
 
             GetCookerSideRange(slot, halfWidth, out float minAlong, out float maxAlong);
 
-            bool atFront = alongCookers >= minAlong
-                && alongCookers <= maxAlong
+            bool extended = Mathf.Abs(alongCookers) > halfWidth;
+            KitchenCook cook = Stock.State.Inside[slot];
+            // 앞 재료를 넣을 수 있었던 기존 보조 경계 안에서만 플레이어의 부분 조리를 이어 간다.
+            bool canContinue = allowInsertPriority && IsFacingPartialRecipe(slot, cook, cooker.position, facingPosition, facing);
+            bool useContinuationReach = canContinue && extended
+                && alongCookers >= -halfWidth - (slot < 2 ? CookerNeighborReach : 0f)
+                && alongCookers <= halfWidth + (slot > 0 ? CookerNeighborReach : 0f);
+            bool atFront = (useContinuationReach || (alongCookers >= minAlong && alongCookers <= maxAlong))
                 && towardCooker >= -CookerAisleReach
                 && towardCooker <= CookerFrontReach;
-
-            bool extended = Mathf.Abs(alongCookers) > halfWidth;
 
             if (extended
                 && slot < 2
@@ -2180,6 +2349,11 @@ namespace HamPocha.Gameplay
 
             if (atFront)
             {
+                if (allowInsertPriority && !extended && Stock.CanInsert(slot))
+                    _baseCookerTargets.Add(_targets.Count);
+                if (canContinue)
+                    _continuingCookerTargets.Add(_targets.Count);
+
                 AddTarget(cooker, Target.Cook, slot, delta.magnitude, cooker.position);
 
                 return;
@@ -2198,7 +2372,24 @@ namespace HamPocha.Gameplay
             float southEdge = GetInteriorFace(footprint, Vector3.back).z;
 
             if (floor.z >= _counterContactMinZ && floor.z <= southEdge)
+            {
+                int candidate = _targets.Count;
                 Consider(cooker, player, Target.Cook, slot, StorageRange);
+                if (canContinue && _targets.Count > candidate)
+                    _continuingCookerTargets.Add(candidate);
+            }
+        }
+
+        private bool IsFacingPartialRecipe(int slot, KitchenCook cook, Vector3 target, Vector3 position, Vector3 facing)
+        {
+            if (!Stock.CanInsert(slot) || GetFacingAngle(target, position, facing) > OrderFacingHalfAngle)
+                return false;
+
+            foreach (int count in cook.Ingredients)
+                if (count > 0)
+                    return true;
+
+            return false;
         }
 
         private void Consider(Transform target, Vector3 player, Target type, int slot, float range = Range)
@@ -2236,9 +2427,12 @@ namespace HamPocha.Gameplay
             _targetUses.Add((type, slot));
         }
 
-        private void OpenWheel(Wheel wheel, int slot)
+        private void OpenWheel(Wheel wheel, int slot) => OpenWheelCore(wheel, slot, takeOver: false);
+
+        private void OpenWheelCore(Wheel wheel, int slot, bool takeOver)
         {
             ClearTarget();
+            _outdoorTakeoverWheel = takeOver;
             _wheel = wheel;
             if (wheel == Wheel.Fridge)
                 _fridgeDoor?.SetOpen(true);
@@ -2419,8 +2613,9 @@ namespace HamPocha.Gameplay
 
             if (wheel == Wheel.Outdoor && item >= SkewerKeyStart)
             {
+                bool takeOver = _outdoorTakeoverWheel;
                 CloseWheel();
-                QueueOutdoorRecipe(cook, item - SkewerKeyStart);
+                QueueOutdoorRecipeCore(cook, item - SkewerKeyStart, takeOver);
 
                 return;
             }
@@ -2616,7 +2811,8 @@ namespace HamPocha.Gameplay
                 OutdoorCook cook = Stock.State.SkewerCooks[i];
                 int menu = cook.Selection - 1;
                 bool outdoorWheel = _wheel == Wheel.Outdoor && _wheelCook == i;
-                bool canCook = timersAdvance && cook.Started && Stock.IsSkewerUnlocked(menu) && Stock.HasSkewerDisplayRoom(menu);
+                bool canCook = timersAdvance && _session.CanTakeNewOrders && cook.Started && Stock.IsSkewerUnlocked(menu)
+                    && (cook.StaffReserved > 0 || Stock.HasSkewerDisplayRoom(menu));
                 OutdoorRecipe recipe = cook.Started ? Stock.Skewer(menu) : null;
                 _grillEffects[i]?.Refresh(cook, recipe, outdoorWheel, !IsInside, canCook);
             }
@@ -2629,6 +2825,8 @@ namespace HamPocha.Gameplay
 
             _shownHand = Hand;
             _shownSecondHand = Stock.SecondHand;
+            _insideHeldHeight = null;
+            _insideSecondHeight = null;
             InsideMotor.SetCarryPose(Hand >= 0);
             _loader.PlayerBody.GetComponent<PlayerMotor>().SetCarryPose(Hand >= 0);
 
@@ -2664,18 +2862,98 @@ namespace HamPocha.Gameplay
 
             _insideHeldVisual = CreateHeldVisual(prefab, _insideHand, ItemVisualScale(Hand));
             _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand, ItemVisualScale(Hand));
-            if (Stock.SecondHand < 0)
+            if (Stock.SecondHand >= 0)
+            {
+                GameObject second = ItemVisual(Stock.SecondHand);
+                if (second != null)
+                {
+                    _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
+                    _insideHeldVisual.transform.position -= _insideHand.right * .33f;
+                    _insideSecondVisual.transform.position += _insideHand.right * .33f;
+                    _insideHeldVisual.transform.localScale *= .68f;
+                    _insideSecondVisual.transform.localScale *= .68f;
+                    _insideSecondHeight = CarriedItemHeight.Create(_insideSecondVisual, Stock.SecondHand);
+                }
+            }
+
+            _insideHeldHeight = CarriedItemHeight.Create(_insideHeldVisual, Hand);
+        }
+
+        private sealed class CarriedItemHeight
+        {
+            internal readonly Transform Model;
+            internal readonly Vector3 RestPosition;
+            internal readonly Renderer[] Renderers;
+
+            private CarriedItemHeight(GameObject visual)
+            {
+                Model = visual.transform;
+                RestPosition = Model.localPosition;
+                Renderers = System.Array.FindAll(visual.GetComponentsInChildren<Renderer>(true), renderer => renderer.name != "Outline");
+            }
+
+            internal static CarriedItemHeight Create(GameObject visual, int key)
+            {
+                if (HamPocha.Gameplay.Inventory.IsFoodKey(key))
+                    return new CarriedItemHeight(visual);
+                if (!HamPocha.Gameplay.Inventory.IsIngredientKey(key))
+                    return null;
+
+                IngredientType ingredient = HamPocha.Gameplay.Inventory.KeyIngredient(key);
+                return ingredient is IngredientType.Bread or IngredientType.Lettuce or IngredientType.Corn or IngredientType.Tomato
+                    ? new CarriedItemHeight(visual)
+                    : null;
+            }
+        }
+
+        private void ApplyCarriedItemHeight(CarriedItemHeight held)
+        {
+            if (held == null || held.Model == null || held.Renderers.Length == 0)
                 return;
 
-            GameObject second = ItemVisual(Stock.SecondHand);
-            if (second == null)
-                return;
+            Vector3 rest = _insideHand.TransformPoint(held.RestPosition);
+            float drop = 0f;
 
-            _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
-            _insideHeldVisual.transform.position -= _insideHand.right * .33f;
-            _insideSecondVisual.transform.position += _insideHand.right * .33f;
-            _insideHeldVisual.transform.localScale *= .68f;
-            _insideSecondVisual.transform.localScale *= .68f;
+            if (IsInside)
+            {
+                Bounds item = default;
+                bool found = false;
+                foreach (Renderer renderer in held.Renderers)
+                {
+                    if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                        continue;
+
+                    if (found)
+                        item.Encapsulate(renderer.bounds);
+                    else
+                        item = renderer.bounds;
+                    found = true;
+                }
+
+                // 이미 낮춘 높이를 제외한 원래 모델 경계로 필요한 보정량을 계산한다.
+                item.center += rest - held.Model.position;
+
+                for (int i = 0; found && i < _cookVisualBounds.Length; i++)
+                {
+                    Bounds stove = _cookVisualBounds[i];
+                    if (stove.size.x <= 0f)
+                        continue;
+
+                    float gapX = Mathf.Max(stove.min.x - item.max.x, item.min.x - stove.max.x);
+                    float gapZ = Mathf.Max(stove.min.z - item.max.z, item.min.z - stove.max.z);
+                    float distance = Mathf.Max(gapX, gapZ);
+                    if (distance >= CarriedItemEdgeFade)
+                        continue;
+
+                    float weight = 1f - Mathf.SmoothStep(0f, 1f, distance / CarriedItemEdgeFade);
+                    float clearance = item.max.y - (stove.max.y - CarriedItemTopClearance);
+                    drop = Mathf.Max(drop, clearance * weight);
+                }
+            }
+
+            Vector3 position = rest - Vector3.up * drop;
+            if (held.Model.position != position)
+                held.Model.position = position;
         }
 
         private GameObject ItemVisual(int key)
@@ -2723,6 +3001,7 @@ namespace HamPocha.Gameplay
             if (IsFridgeWheel)
                 _fridgeDoor?.SetOpen(false);
             _wheel = Wheel.None;
+            _outdoorTakeoverWheel = false;
             _hud.CloseWheel();
             _loader.RefreshKitchenControl();
         }
@@ -3104,6 +3383,7 @@ namespace HamPocha.Gameplay
 
         public void SettleBusinessClose()
         {
+            CloseStaffGrillPrompt();
             // 자정에 선택창이 열려 있어도 결산을 가리지 않도록 먼저 닫는다.
             if (HasWheel)
             {
@@ -3115,10 +3395,7 @@ namespace HamPocha.Gameplay
                 Stock.ReleaseStaffCook(i);
             Stock.State.StaffSaleWait = 0f;
             foreach (OutdoorCook cook in Stock.State.SkewerCooks)
-            {
-                cook.StaffWait = 0f;
                 cook.LastStaffMenu = 0;
-            }
             Stock.State.LastStaffGrill = 0;
             Stock.State.StaffHandOrder = 0;
             Stock.ReturnStaffHand();

@@ -36,6 +36,25 @@ namespace HamPocha.Gameplay
 
         public int Hand { get { return Stock.State.Hand; } }
 
+        internal bool ShouldShowDiscard
+        {
+            get
+            {
+                if (IsOpen || Hand >= 0)
+                    return true;
+
+                if (!IsInside)
+                    return false;
+
+                // 영업 전후에도 완성 전 재료가 있으면 빈손으로 회수할 수 있다.
+                for (int slot = 0; slot < Stock.State.Inside.Length; slot++)
+                    if (Stock.CanRecoverIngredient(slot))
+                        return true;
+
+                return false;
+            }
+        }
+
         public PlayerMotor InsideMotor { get; private set; }
         public Rigidbody InsideBody { get; private set; }
         public bool CanDrawHud => _loader.CurrentScene == SceneType.Village

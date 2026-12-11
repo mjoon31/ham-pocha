@@ -106,6 +106,8 @@ namespace HamPocha.Gameplay
         private const float CookerNeighborReach = .77f;
         private const float CookerAisleReach = .82f;
         private const float CookerFrontReach = .42f;
+        private const float CarriedItemEdgeFade = .20f;
+        private const float CarriedItemTopClearance = .035f;
         private const float CookerInsertHalfAngle = 45f;
         private const float CookerFacingGap = 12f;
         private const float CookerContinuationAngleTie = 1f;
@@ -193,6 +195,7 @@ namespace HamPocha.Gameplay
         private Transform _village;
         private readonly Transform[] _cook = new Transform[3];
         private readonly Vector3[] _cookApproaches = new Vector3[3];
+        private readonly Bounds[] _cookVisualBounds = new Bounds[3];
         private readonly Transform[] _outdoor = new Transform[3];
         private readonly Transform[] _order = new Transform[3];
         private readonly Transform[] _guestPoints = new Transform[3];
@@ -208,6 +211,7 @@ namespace HamPocha.Gameplay
         private int _shownSecondHand = -2;
         private GameObject _insideHeldVisual, _outsideHeldVisual;
         private GameObject _insideSecondVisual;
+        private CarriedItemHeight _insideHeldHeight, _insideSecondHeight;
         private readonly int[] _wheelItems = new int[7];
         private readonly int[] _depositedIngredients = new int[HamPocha.Gameplay.Inventory.IngredientTypeCount];
         private Wheel _wheel;
@@ -570,6 +574,8 @@ namespace HamPocha.Gameplay
             }
 
             RefreshHandVisual();
+            ApplyCarriedItemHeight(_insideHeldHeight);
+            ApplyCarriedItemHeight(_insideSecondHeight);
 
             if (_loader.CurrentScene != SceneType.Village || _loader.IsTransitioning)
                 return;
@@ -776,6 +782,10 @@ namespace HamPocha.Gameplay
             for (int i = 0; i < _cook.Length; i++)
             {
                 Transform cooker = _cook[i];
+                Transform stoveVisual = cooker.Find("StoveVisual/Model");
+                if (stoveVisual != null)
+                    _cookVisualBounds[i] = CookingProps.Measure(stoveVisual);
+
                 BoxCollider footprint = cooker.GetComponent<BoxCollider>();
 
                 if (footprint == null || !footprint.enabled)
@@ -2769,6 +2779,8 @@ namespace HamPocha.Gameplay
 
             _shownHand = Hand;
             _shownSecondHand = Stock.SecondHand;
+            _insideHeldHeight = null;
+            _insideSecondHeight = null;
             InsideMotor.SetCarryPose(Hand >= 0);
             _loader.PlayerBody.GetComponent<PlayerMotor>().SetCarryPose(Hand >= 0);
 
@@ -2804,18 +2816,98 @@ namespace HamPocha.Gameplay
 
             _insideHeldVisual = CreateHeldVisual(prefab, _insideHand, ItemVisualScale(Hand));
             _outsideHeldVisual = CreateHeldVisual(prefab, _outsideHand, ItemVisualScale(Hand));
-            if (Stock.SecondHand < 0)
+            if (Stock.SecondHand >= 0)
+            {
+                GameObject second = ItemVisual(Stock.SecondHand);
+                if (second != null)
+                {
+                    _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
+                    _insideHeldVisual.transform.position -= _insideHand.right * .33f;
+                    _insideSecondVisual.transform.position += _insideHand.right * .33f;
+                    _insideHeldVisual.transform.localScale *= .68f;
+                    _insideSecondVisual.transform.localScale *= .68f;
+                    _insideSecondHeight = CarriedItemHeight.Create(_insideSecondVisual, Stock.SecondHand);
+                }
+            }
+
+            _insideHeldHeight = CarriedItemHeight.Create(_insideHeldVisual, Hand);
+        }
+
+        private sealed class CarriedItemHeight
+        {
+            internal readonly Transform Model;
+            internal readonly Vector3 RestPosition;
+            internal readonly Renderer[] Renderers;
+
+            private CarriedItemHeight(GameObject visual)
+            {
+                Model = visual.transform;
+                RestPosition = Model.localPosition;
+                Renderers = System.Array.FindAll(visual.GetComponentsInChildren<Renderer>(true), renderer => renderer.name != "Outline");
+            }
+
+            internal static CarriedItemHeight Create(GameObject visual, int key)
+            {
+                if (HamPocha.Gameplay.Inventory.IsFoodKey(key))
+                    return new CarriedItemHeight(visual);
+                if (!HamPocha.Gameplay.Inventory.IsIngredientKey(key))
+                    return null;
+
+                IngredientType ingredient = HamPocha.Gameplay.Inventory.KeyIngredient(key);
+                return ingredient is IngredientType.Bread or IngredientType.Lettuce or IngredientType.Corn or IngredientType.Tomato
+                    ? new CarriedItemHeight(visual)
+                    : null;
+            }
+        }
+
+        private void ApplyCarriedItemHeight(CarriedItemHeight held)
+        {
+            if (held == null || held.Model == null || held.Renderers.Length == 0)
                 return;
 
-            GameObject second = ItemVisual(Stock.SecondHand);
-            if (second == null)
-                return;
+            Vector3 rest = _insideHand.TransformPoint(held.RestPosition);
+            float drop = 0f;
 
-            _insideSecondVisual = CreateHeldVisual(second, _insideHand, ItemVisualScale(Stock.SecondHand));
-            _insideHeldVisual.transform.position -= _insideHand.right * .33f;
-            _insideSecondVisual.transform.position += _insideHand.right * .33f;
-            _insideHeldVisual.transform.localScale *= .68f;
-            _insideSecondVisual.transform.localScale *= .68f;
+            if (IsInside)
+            {
+                Bounds item = default;
+                bool found = false;
+                foreach (Renderer renderer in held.Renderers)
+                {
+                    if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                        continue;
+
+                    if (found)
+                        item.Encapsulate(renderer.bounds);
+                    else
+                        item = renderer.bounds;
+                    found = true;
+                }
+
+                // 이미 낮춘 높이를 제외한 원래 모델 경계로 필요한 보정량을 계산한다.
+                item.center += rest - held.Model.position;
+
+                for (int i = 0; found && i < _cookVisualBounds.Length; i++)
+                {
+                    Bounds stove = _cookVisualBounds[i];
+                    if (stove.size.x <= 0f)
+                        continue;
+
+                    float gapX = Mathf.Max(stove.min.x - item.max.x, item.min.x - stove.max.x);
+                    float gapZ = Mathf.Max(stove.min.z - item.max.z, item.min.z - stove.max.z);
+                    float distance = Mathf.Max(gapX, gapZ);
+                    if (distance >= CarriedItemEdgeFade)
+                        continue;
+
+                    float weight = 1f - Mathf.SmoothStep(0f, 1f, distance / CarriedItemEdgeFade);
+                    float clearance = item.max.y - (stove.max.y - CarriedItemTopClearance);
+                    drop = Mathf.Max(drop, clearance * weight);
+                }
+            }
+
+            Vector3 position = rest - Vector3.up * drop;
+            if (held.Model.position != position)
+                held.Model.position = position;
         }
 
         private GameObject ItemVisual(int key)

@@ -990,9 +990,6 @@ namespace HamPocha.Gameplay
 
         public bool SelectMenu(int slot, int menu)
         {
-            if (_sales.IsClosing && !HasAcceptedOrder(menu))
-                return false;
-
             if (!IsUnlocked(menu) || slot < 0 || slot >= State.Inside.Length || !CanChangeMenu(slot))
                 return false;
 
@@ -1542,7 +1539,6 @@ namespace HamPocha.Gameplay
                 return false;
 
             return menu >= 0
-                && (!_sales.IsClosing || HasAcceptedOrder(menu))
                 && cook.Ingredients[ingredient] < Need(menu, ingredient);
         }
 
@@ -1604,7 +1600,8 @@ namespace HamPocha.Gameplay
 
                 KitchenCook indoor = State.Inside[i];
 
-                if (!_sales.IsClosing || HasAcceptedOrder(indoor.Menu))
+                // 직접 조리는 마감 대기에도 계속된다. 직원 조리는 기존 주문 기준을 유지한다.
+                if (!indoor.StaffPrepared || !_sales.IsClosing || HasAcceptedOrder(indoor.Menu))
                     Advance(indoor, seconds, SfxCue.IndoorCookReady);
 
                 if (!outdoorOpen)

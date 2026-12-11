@@ -30,6 +30,7 @@ namespace HamPocha.UI
         private int _activeDot;
 
         public float Alpha { get { return _canvasGroup != null ? _canvasGroup.alpha : 0f; } }
+        internal bool IsShowing => _panel != null && _panel.activeInHierarchy;
 
         public void Show(bool startBlack, bool showTravel = false)
         {

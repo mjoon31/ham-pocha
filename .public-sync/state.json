@@ -122,7 +122,8 @@
     "330c20b2-3016-40be-b96e-4c43ce14ea65",
     "fcca8d3c-f7f8-4468-a96b-e216512f5365",
     "2d853a5a-975c-4e3a-8c22-028c15adfdf7",
-    "d634f5f7-3839-40d7-8098-3b1488c91f07"
+    "d634f5f7-3839-40d7-8098-3b1488c91f07",
+    "a151afeb-6f53-441f-a58a-27f6957ebfc6"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -197,7 +198,7 @@
     "Assets/02_Scripts/Gameplay/Session/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/02_Scripts/Gameplay/World/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/02_Scripts/Input/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-    "Assets/02_Scripts/UI/SceneTransitionFade.cs": "a8410138ff2347937da98f1ea0da9a78d86b772d",
+    "Assets/02_Scripts/UI/SceneTransitionFade.cs": "487e308f660c6c25c41eb264d772a16e8b870793",
     "Assets/03_Prefabs/Characters/Player/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/03_Prefabs/WorldPoC/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/04_Models/Characters/Player/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",

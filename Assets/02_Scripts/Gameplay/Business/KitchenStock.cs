@@ -124,6 +124,7 @@ namespace HamPocha.Gameplay
     {
         public KitchenSaveData State { get; private set; } = new KitchenSaveData();
         public int DisplayVersion { get; private set; }
+        internal bool StaffStoringFood { get; private set; }
         internal int SecondHand => State.SecondHand - 1;
 
         private readonly Inventory _inventory;
@@ -304,6 +305,9 @@ namespace HamPocha.Gameplay
             State.NextVisit = Mathf.Min(State.NextVisit, KitchenSaveData.VisitIntervalSeconds);
 
             RestoreFoodStorageOrder();
+            // 주문에 연결되지 않은 운반 음식은 남아 있는 보관칸으로 가져간다.
+            StaffStoringFood = State.StaffHandOrder == 0 && Inventory.IsFoodKey(State.StaffHand - 1)
+                && Array.IndexOf(State.Food, -1) >= 0;
 
             DisplayVersion++;
 
@@ -893,7 +897,17 @@ namespace HamPocha.Gameplay
             return true;
         }
 
-        private int EmptyFoodSlot => Array.IndexOf(State.Food, -1);
+        // 직원이 조리대에서 음식을 집은 뒤에만 보관대의 마지막 한 칸을 남긴다.
+        private int EmptyFoodSlot
+        {
+            get
+            {
+                int slot = Array.IndexOf(State.Food, -1);
+                if (slot >= 0 && StaffStoringFood && Array.IndexOf(State.Food, -1, slot + 1) < 0)
+                    return -1;
+                return slot;
+            }
+        }
 
         internal bool HasFoodStorageSpace => EmptyFoodSlot >= 0;
 
@@ -908,9 +922,9 @@ namespace HamPocha.Gameplay
             return true;
         }
 
-        private bool TryStoreItem(int key)
+        private bool TryStoreItem(int key, bool fromStaff = false)
         {
-            int slot = EmptyFoodSlot;
+            int slot = fromStaff ? Array.IndexOf(State.Food, -1) : EmptyFoodSlot;
             if (slot < 0)
                 return false;
 
@@ -1393,11 +1407,28 @@ namespace HamPocha.Gameplay
             if (State.StaffHand != 0 || !cook.Ready || cook.StaffOrder != order.Sequence || cook.Menu != order.Menu
                 || order.Sequence <= 0 || order.Phase != 3 || order.Remaining <= 0f || order.PlayerCooking)
                 return false;
-            State.StaffHand = cook.Menu + 6;
-            State.StaffHandOrder = order.Sequence;
-            State.Inside[slot] = new KitchenCook { LastRecipe = cook.Menu + 1, Menu = cook.Menu };
+            MoveCookToStaffHand(slot, order.Sequence);
             Debug.Log($"[Gameplay] event=staff_pickup result=cooked_food slot={slot + 1} order={order.Sequence}");
             return true;
+        }
+
+        internal bool TakeStaffCookForStorage(int slot)
+        {
+            KitchenCook cook = State.Inside[slot];
+            if (State.StaffHand != 0 || !HasFoodStorageSpace || !cook.Ready || cook.StaffOrder != 0 || cook.PlayerOrder > 0)
+                return false;
+            MoveCookToStaffHand(slot, 0);
+            StaffStoringFood = true;
+            Debug.Log($"[Gameplay] event=staff_pickup result=for_storage slot={slot + 1} menu={cook.Menu}");
+            return true;
+        }
+
+        private void MoveCookToStaffHand(int slot, int order)
+        {
+            int menu = State.Inside[slot].Menu;
+            State.StaffHand = menu + 6;
+            State.StaffHandOrder = order;
+            State.Inside[slot] = new KitchenCook { LastRecipe = menu + 1, Menu = menu };
         }
 
         internal bool TakeStaffFridgeIngredient(IngredientType ingredient, int order)
@@ -1443,7 +1474,7 @@ namespace HamPocha.Gameplay
             if (State.StaffHand == 0)
                 return true;
             int key = State.StaffHand - 1;
-            bool returned = TryStoreItem(key);
+            bool returned = TryStoreItem(key, fromStaff: true);
             if (!returned && Inventory.IsIngredientKey(key))
                 returned = _inventory.TryReturnKitchenIngredient(Inventory.KeyIngredient(key), 1);
             if (!returned && Inventory.IsFoodKey(key))
@@ -1467,6 +1498,7 @@ namespace HamPocha.Gameplay
 
         private void ClearStaffHand()
         {
+            StaffStoringFood = false;
             State.StaffHand = 0;
             State.StaffHandOrder = 0;
         }

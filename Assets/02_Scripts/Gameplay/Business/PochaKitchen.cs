@@ -106,6 +106,9 @@ namespace HamPocha.Gameplay
         private const float CookerNeighborReach = .77f;
         private const float CookerAisleReach = .82f;
         private const float CookerFrontReach = .42f;
+        private const float CookerInsertHalfAngle = 45f;
+        private const float CookerFacingGap = 12f;
+        private const float CookerContinuationAngleTie = 1f;
         private const float StorageRange = .90f;
         private const float WalkSeconds = 1.3f;
         private const float ReplacementArrivalSeconds = 5f;
@@ -385,6 +388,9 @@ namespace HamPocha.Gameplay
         private double _pendingInsideTargetSince;
         private readonly List<PlayerWorldInteraction.InteractionCandidate> _targets = new List<PlayerWorldInteraction.InteractionCandidate>(12);
         private readonly List<(Target type, int slot)> _targetUses = new List<(Target, int)>(12);
+        private readonly List<int> _baseCookerTargets = new List<int>(3);
+        private readonly List<int> _continuingCookerTargets = new List<int>(2);
+        private readonly List<PlayerWorldInteraction.InteractionCandidate> _insertTargets = new List<PlayerWorldInteraction.InteractionCandidate>(3);
         private bool _wasOpen;
 
         private bool IsIntro
@@ -1363,8 +1369,10 @@ namespace HamPocha.Gameplay
                 LogAction("cooking");
             else if (Stock.CanInsert(slot))
             {
-                GiveCookerToPlayer(slot);
-                PlayInteractionAndLog(Stock.Insert(slot), "ingredient_insert");
+                bool inserted = Stock.Insert(slot);
+                if (inserted)
+                    GiveCookerToPlayer(slot);
+                PlayInteractionAndLog(inserted, "ingredient_insert");
             }
             else if (Stock.CanChangeMenu(slot))
             {
@@ -1852,6 +1860,8 @@ namespace HamPocha.Gameplay
         {
             _targets.Clear();
             _targetUses.Clear();
+            _baseCookerTargets.Clear();
+            _continuingCookerTargets.Clear();
 
             Vector3 pos = IsInside ? InsideBody.position : _loader.PlayerBody.position;
             Vector3 facing = IsInside ? InsideMotor.FacingDirection : _interaction.FacingDirection;
@@ -1876,7 +1886,7 @@ namespace HamPocha.Gameplay
                 for (int i = 0; i < 3; i++)
                 {
                     if (recoverCooker ? Stock.CanRecoverIngredient(i) : CanInteractWithCooker(i))
-                        ConsiderCooker(i, pos);
+                        ConsiderCooker(i, pos, facingPosition, facing, !recoverCooker);
 
                     if (!recoverCooker && CanInteractWithOrder(i))
                         ConsiderOrder(i, pos, facingPosition, facing);
@@ -1896,17 +1906,121 @@ namespace HamPocha.Gameplay
             int chosen = IsInside ? ChooseFacingOrder(facingPosition, facing) : -1;
 
             if (chosen >= 0)
+            {
                 _ambiguous = false;
+            }
+            else if (TryChooseContinuingCooker(facingPosition, facing, out chosen, out _ambiguous)
+                || TryChooseIngredientCooker(facingPosition, facing, out chosen, out _ambiguous))
+            {
+                _pendingInsideTarget = default;
+            }
             else
+            {
                 chosen = _interaction.ChooseInteraction(_targets, pos, facing, out _ambiguous);
 
-            if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
-                chosen = StabilizeInsideTarget(chosen);
+                if (IsInside && !recoverCooker && (chosen < 0 || _targetUses[chosen].type != Target.Order))
+                    chosen = StabilizeInsideTarget(chosen);
+            }
 
             if (chosen >= 0)
                 (_near, _nearSlot) = _targetUses[chosen];
             else
                 _near = Target.None;
+        }
+
+        private bool TryChooseContinuingCooker(Vector3 position, Vector3 facing, out int chosen, out bool ambiguous)
+        {
+            chosen = -1;
+            ambiguous = false;
+            float bestAngle = float.PositiveInfinity;
+
+            foreach (int index in _continuingCookerTargets)
+            {
+                float angle = GetFacingAngle(_targets[index].Position, position, facing);
+                if (angle < bestAngle)
+                {
+                    chosen = index;
+                    bestAngle = angle;
+                }
+            }
+
+            if (chosen < 0)
+                return false;
+
+            for (int other = 0; other < _targets.Count; other++)
+            {
+                if (other == chosen)
+                    continue;
+
+                float angle = GetFacingAngle(_targets[other].Position, position, facing);
+                if (angle + CookerContinuationAngleTie < bestAngle)
+                    return false;
+
+                var target = _targetUses[other];
+                if (angle <= bestAngle + CookerContinuationAngleTie && target.type == Target.Cook && Stock.CanInsert(target.slot))
+                {
+                    chosen = -1;
+                    ambiguous = true;
+                    return true;
+                }
+
+                if (angle < bestAngle)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool TryChooseIngredientCooker(Vector3 position, Vector3 facing, out int chosen, out bool ambiguous)
+        {
+            chosen = -1;
+            ambiguous = false;
+
+            if (_baseCookerTargets.Count == 0)
+                return false;
+
+            _insertTargets.Clear();
+
+            foreach (int index in _baseCookerTargets)
+            {
+                float angle = GetFacingAngle(_targets[index].Position, position, facing);
+
+                if (angle > CookerInsertHalfAngle)
+                    continue;
+
+                // 플레이어가 다른 조리대나 보관 시설을 뚜렷하게 향하면 기존 선택을 유지한다.
+                bool facesAnotherTarget = false;
+                for (int other = 0; other < _targets.Count; other++)
+                {
+                    if (_baseCookerTargets.Contains(other))
+                        continue;
+
+                    float otherAngle = GetFacingAngle(_targets[other].Position, position, facing);
+                    if (otherAngle <= OrderFacingHalfAngle && angle - otherAngle >= CookerFacingGap)
+                    {
+                        facesAnotherTarget = true;
+                        break;
+                    }
+                }
+
+                if (!facesAnotherTarget)
+                    _insertTargets.Add(_targets[index]);
+            }
+
+            if (_insertTargets.Count == 0)
+                return false;
+
+            int pick = _interaction.ChooseInteraction(_insertTargets, position, facing, out ambiguous);
+
+            if (pick >= 0)
+                foreach (int index in _baseCookerTargets)
+                    if (_targets[index].Target == _insertTargets[pick].Target)
+                    {
+                        chosen = index;
+                        break;
+                    }
+
+            return true;
         }
 
         private int StabilizeInsideTarget(int chosen)
@@ -2144,7 +2258,7 @@ namespace HamPocha.Gameplay
                 minAlong -= CookerNeighborReach;
         }
 
-        private void ConsiderCooker(int slot, Vector3 player)
+        private void ConsiderCooker(int slot, Vector3 player, Vector3 facingPosition, Vector3 facing, bool allowInsertPriority)
         {
             Transform cooker = _cook[slot];
 
@@ -2166,12 +2280,16 @@ namespace HamPocha.Gameplay
 
             GetCookerSideRange(slot, halfWidth, out float minAlong, out float maxAlong);
 
-            bool atFront = alongCookers >= minAlong
-                && alongCookers <= maxAlong
+            bool extended = Mathf.Abs(alongCookers) > halfWidth;
+            KitchenCook cook = Stock.State.Inside[slot];
+            // 앞 재료를 넣을 수 있었던 기존 보조 경계 안에서만 플레이어의 부분 조리를 이어 간다.
+            bool canContinue = allowInsertPriority && IsFacingPartialRecipe(slot, cook, cooker.position, facingPosition, facing);
+            bool useContinuationReach = canContinue && extended
+                && alongCookers >= -halfWidth - (slot < 2 ? CookerNeighborReach : 0f)
+                && alongCookers <= halfWidth + (slot > 0 ? CookerNeighborReach : 0f);
+            bool atFront = (useContinuationReach || (alongCookers >= minAlong && alongCookers <= maxAlong))
                 && towardCooker >= -CookerAisleReach
                 && towardCooker <= CookerFrontReach;
-
-            bool extended = Mathf.Abs(alongCookers) > halfWidth;
 
             if (extended
                 && slot < 2
@@ -2180,6 +2298,11 @@ namespace HamPocha.Gameplay
 
             if (atFront)
             {
+                if (allowInsertPriority && !extended && Stock.CanInsert(slot))
+                    _baseCookerTargets.Add(_targets.Count);
+                if (canContinue)
+                    _continuingCookerTargets.Add(_targets.Count);
+
                 AddTarget(cooker, Target.Cook, slot, delta.magnitude, cooker.position);
 
                 return;
@@ -2198,7 +2321,24 @@ namespace HamPocha.Gameplay
             float southEdge = GetInteriorFace(footprint, Vector3.back).z;
 
             if (floor.z >= _counterContactMinZ && floor.z <= southEdge)
+            {
+                int candidate = _targets.Count;
                 Consider(cooker, player, Target.Cook, slot, StorageRange);
+                if (canContinue && _targets.Count > candidate)
+                    _continuingCookerTargets.Add(candidate);
+            }
+        }
+
+        private bool IsFacingPartialRecipe(int slot, KitchenCook cook, Vector3 target, Vector3 position, Vector3 facing)
+        {
+            if (!Stock.CanInsert(slot) || GetFacingAngle(target, position, facing) > OrderFacingHalfAngle)
+                return false;
+
+            foreach (int count in cook.Ingredients)
+                if (count > 0)
+                    return true;
+
+            return false;
         }
 
         private void Consider(Transform target, Vector3 player, Target type, int slot, float range = Range)

@@ -36,6 +36,25 @@ namespace HamPocha.Gameplay
 
         public int Hand { get { return Stock.State.Hand; } }
 
+        internal bool ShouldShowDiscard
+        {
+            get
+            {
+                if (IsOpen || Hand >= 0)
+                    return true;
+
+                if (!IsInside)
+                    return false;
+
+                // 영업 전후에도 완성 전 재료가 있으면 빈손으로 회수할 수 있다.
+                for (int slot = 0; slot < Stock.State.Inside.Length; slot++)
+                    if (Stock.CanRecoverIngredient(slot))
+                        return true;
+
+                return false;
+            }
+        }
+
         public PlayerMotor InsideMotor { get; private set; }
         public Rigidbody InsideBody { get; private set; }
         public bool CanDrawHud => _loader.CurrentScene == SceneType.Village
@@ -229,7 +248,6 @@ namespace HamPocha.Gameplay
         internal Transform FirstDayOutdoorArea => _outdoorRoot;
         internal Transform[] FirstDayCookers => _cook;
         internal Camera FirstDayExteriorCamera => _villageCamera;
-        internal RectTransform FirstDayRecipeCard => _hud?.FirstDayRecipeCard;
 
         internal RectTransform FirstDayOrderBadge(int slot) => _hud?.FirstDayOrderBadge(slot);
 
@@ -1470,10 +1488,10 @@ namespace HamPocha.Gameplay
             "완성 음식을 든 채 같은 메뉴 아이콘이 뜬 손님에게 가세요. 상호작용하면 서빙돼요",
             "그 재료가 필요한 조리대로 가서 상호작용으로 넣으세요",
             "다른 물건을 들고 있어요. 냉장고나 보관대에 먼저 넣으세요",
-            "좌상단 주문을 보고 조리대 원형 메뉴에서 같은 음식을 고르세요",
+            "손님 머리 위 메뉴를 보고 조리대 원형 메뉴에서 같은 음식을 고르세요",
             "완성된 조리대 가까이에서 상호작용으로 음식을 꺼내세요",
             "재료를 모두 넣으면 자동으로 조리돼요. 기다리는 동안 다른 손님의 주문도 받을 수 있어요. 조리가 끝나면 조리대에서 음식을 집으세요",
-            "좌상단 주문에 표시된 재료를 확인하세요. 냉장고에서 한 개씩 꺼내 같은 조리대에 넣으세요",
+            "조리대 메뉴 아래에 표시된 재료를 냉장고에서 꺼내 넣으세요",
             "물음표가 뜬 손님에게 다가가 25초 안에 주문을 받으세요. 수락하고 나면 50초 안에 서빙해야 해요",
             "냉장고에 재료를 일괄 보관해 다음 주문을 준비하세요",
             "실내 주문 포인트에 손님이 올 때까지 기다리세요",
@@ -1666,6 +1684,8 @@ namespace HamPocha.Gameplay
             return first;
         }
 
+        internal float KitchenHudWidth => _hud != null ? _hud.LayoutWidth : 0f;
+
         internal bool TryGetBadgePoint(int index, out Vector3 screen)
         {
             screen = Vector3.zero;
@@ -1695,7 +1715,9 @@ namespace HamPocha.Gameplay
             Camera camera = IsInside ? _insideCamera : _villageCamera;
             Vector3 point = anchor.position + Vector3.up * .92f;
 
-            if (IsInside && index == 6)
+            if (IsInside && index < 3 && _indoorEffects[index]?.HasStove == true)
+                point = _indoorEffects[index].BurnerPosition;
+            else if (IsInside && index == 6)
                 point += _insideRoom.forward * .35f;
 
             screen = camera.WorldToViewportPoint(point);

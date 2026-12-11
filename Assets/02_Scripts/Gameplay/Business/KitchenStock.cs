@@ -1514,7 +1514,7 @@ namespace HamPocha.Gameplay
                 && cook.Ingredients[ingredient] < Need(menu, ingredient);
         }
 
-        private int SelectedIndoorMenu(KitchenCook cook)
+        internal int SelectedIndoorMenu(KitchenCook cook)
         {
             if (cook.Menu >= 0)
                 return cook.Menu;

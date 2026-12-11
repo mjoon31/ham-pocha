@@ -961,7 +961,17 @@ namespace HamPocha.Gameplay
                 if (CanChangeMenu(i))
                     continue;
 
-                if (cook.Ready && TryStoreItem(cook.Menu + 5))
+                if (!cook.Ready)
+                {
+                    // 마감한 회차의 주문만 해제하고 투입 재료와 조리 시간은 유지한다.
+                    if (cook.PlayerOrder > 0)
+                        cook.PlayerOrder = -1;
+
+                    Debug.Log($"[Gameplay] event=kitchen_close_cook result=preserved slot={i + 1} menu={cook.Menu} started={cook.Started}");
+                    continue;
+                }
+
+                if (TryStoreItem(cook.Menu + 5))
                     stored++;
                 else
                     discarded++;

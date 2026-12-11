@@ -115,7 +115,8 @@
     "c085e172-5017-423b-861f-39ca4e2fa22b",
     "26d330bf-1f60-4e9c-a64f-777b475061c4",
     "f5dcfc8c-7dc0-438b-8710-a45124aba692",
-    "cc5e0139-695c-4eee-8baf-00f32c42aa7e"
+    "cc5e0139-695c-4eee-8baf-00f32c42aa7e",
+    "e45a6e13-4cac-473e-8c70-4896aeb75d8d"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -137,7 +138,7 @@
     "Docs/Research/Review_Source_Index.md": "8745bee4f5e9d6e824b8927e63e696fcd168710c",
     "Docs/Research/Storage_And_Coop_Feasibility.md": "82e75be95a4d3dd714d371fd088171a4f463bb32",
     "Docs/Research/User_Feedback.md": "17a01ccffc4581332eaee30dd09174489fd82db6",
-    "Docs/Test/Android_Test_Plan.md": "8368205df66401189a58233973e5dfcb6b39843a",
+    "Docs/Test/Android_Test_Plan.md": "801d66c31519920ddb8f07d0283f0a9ed71ff601",
     "Docs/Test/Logs/2026-11-05_documentation.md": "8d0181e16530d9475238b842a0a45d75a3d7b2e4",
     "Docs/Test/Logs/2026-11-06_public-sync.md": "50eadce38e0c7f3a0ab95789f3e8ab2c375386c1",
     "Docs/Test/Logs/README.md": "5a69773a8802e75247f59e1c048215c26fe8543e",

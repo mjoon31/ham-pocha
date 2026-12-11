@@ -1665,6 +1665,8 @@ namespace HamPocha.Gameplay
             return first;
         }
 
+        internal float KitchenHudWidth => _hud != null ? _hud.LayoutWidth : 0f;
+
         internal bool TryGetBadgePoint(int index, out Vector3 screen)
         {
             screen = Vector3.zero;
@@ -1694,7 +1696,9 @@ namespace HamPocha.Gameplay
             Camera camera = IsInside ? _insideCamera : _villageCamera;
             Vector3 point = anchor.position + Vector3.up * .92f;
 
-            if (IsInside && index == 6)
+            if (IsInside && index < 3 && _indoorEffects[index]?.HasStove == true)
+                point = _indoorEffects[index].BurnerPosition;
+            else if (IsInside && index == 6)
                 point += _insideRoom.forward * .35f;
 
             screen = camera.WorldToViewportPoint(point);

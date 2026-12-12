@@ -132,14 +132,15 @@
     "432433d2-409b-494a-9807-23ef964dde3f",
     "594362a5-b824-43bd-8fc8-482989a4d13c",
     "2e787145-faf0-40ff-9a45-7eecf7cd0150",
-    "e6f630f0-9fed-4cf1-8ab1-4ebb2dbc5ba4"
+    "e6f630f0-9fed-4cf1-8ab1-4ebb2dbc5ba4",
+    "20ebd8e8-db64-4511-9e80-cbb9a067e398"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
     "Docs/Architecture/PoC_Template.md": "93b94cb0c0f4ab77bf4d1cc220f27fe871b98d4b",
     "Docs/Architecture/Technical_Baseline.md": "3a1d77f5b7f30167143a6c9a6aaa56dc63eb5cc1",
     "Docs/Issue_Records/Issue_Record_Template.md": "f1babc0e5081c06bfac79aafc6b34f333d938d5f",
-    "Docs/Issue_Records/README.md": "f0c7170aca720312f3eda92ac9def80548fccbce",
+    "Docs/Issue_Records/README.md": "87685179f953db17f55ba7bb9dbb31356fb95fbf",
     "Docs/Issue_Records/Records/IR-20261105-001_commit-workflow.md": "959aa42b476a89da14bf1673e9196d130acf03ab",
     "Docs/Issue_Records/Records/IR-20261105-002_mobile-concept-research.md": "472cda24f3744cdb0aae6654be1abade5d219348",
     "Docs/Issue_Records/Records/IR-20261106-001_project-rename.md": "9d9946b2d21919e38f34a2d995717888804c6848",

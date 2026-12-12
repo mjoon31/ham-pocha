@@ -68,6 +68,15 @@ namespace HamPocha.Core
             return fallback;
         }
 
+        internal static bool IsRoomPositionClear(Vector3 position, BoxCollider floor, CapsuleCollider player)
+        {
+            if (floor == null || player == null)
+                return false;
+
+            Physics.SyncTransforms();
+            return IsRoomPositionClear(position, floor, player, new Collider[32]);
+        }
+
         private static bool IsRoomPositionClear(Vector3 position, BoxCollider floor, CapsuleCollider player, Collider[] hits)
         {
             var floorRay = new Ray(position + Vector3.up * 2f, Vector3.down);

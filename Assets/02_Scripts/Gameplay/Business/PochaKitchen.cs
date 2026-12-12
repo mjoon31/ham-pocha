@@ -160,6 +160,7 @@ namespace HamPocha.Gameplay
         private Camera _insideCamera;
         private float _insideSpawnHeight;
         private Transform _insideRoom;
+        private Transform _emergencyExitPoint;
         private Vector3 _insideSpawn;
         private BoxCollider _insideFloor;
         private float _insideMinX;
@@ -487,6 +488,29 @@ namespace HamPocha.Gameplay
 
         internal void QueueInteriorView() => _restoreView = true;
 
+        internal bool TryEmergencyExit()
+        {
+            if (!IsInside || !_interiorReady || !_loader.IsMenuPaused || _loader.IsTransitioning
+                || InsideBody == null || !InsideBody.isKinematic || _emergencyExitPoint == null)
+            {
+                Debug.LogWarning("[Gameplay] event=pocha_emergency_exit result=rejected reason=interior_not_ready", this);
+                return false;
+            }
+
+            Vector3 destination = _emergencyExitPoint.position;
+            if (!SceneRegion.IsRoomPositionClear(destination, _insideFloor, InsideBody.GetComponent<CapsuleCollider>()))
+            {
+                Debug.LogWarning("[Gameplay] event=pocha_emergency_exit result=rejected reason=destination_blocked", this);
+                return false;
+            }
+
+            InsideBody.position = destination;
+            Physics.SyncTransforms();
+            ClearTarget();
+            Debug.Log("[Gameplay] event=pocha_emergency_exit result=moved", this);
+            return true;
+        }
+
         public KitchenSaveData Capture()
         {
             if (InsideBody != null)
@@ -714,6 +738,7 @@ namespace HamPocha.Gameplay
             _exitMat = root.Find("Decor/ExitMat")?.GetComponent<BoxCollider>();
 
             Transform player = root.Find("InteriorPlayer");
+            _emergencyExitPoint = root.Find("EmergencyExitPoint");
 
             _insideFloor = root.Find("KitchenFloor")?.GetComponent<BoxCollider>();
 
@@ -872,7 +897,8 @@ namespace HamPocha.Gameplay
             saved.z = Mathf.Clamp(saved.z, _insideMinZ, _insideMaxZ);
 
             Vector3 position = _insideRoom.TransformPoint(saved);
-            Vector3 clearPosition = SceneRegion.FindRoomRestorePosition(position, _insideSpawn, _insideFloor, InsideBody.GetComponent<CapsuleCollider>());
+            Vector3 fallback = _emergencyExitPoint != null ? _emergencyExitPoint.position : _insideSpawn;
+            Vector3 clearPosition = SceneRegion.FindRoomRestorePosition(position, fallback, _insideFloor, InsideBody.GetComponent<CapsuleCollider>());
 
             if (clearPosition != position)
                 Debug.LogWarning("[Save] event=pocha_position_restore result=adjusted reason=interior_layout_obstacle", this);

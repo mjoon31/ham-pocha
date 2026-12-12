@@ -131,7 +131,8 @@
     "af4f387e-1965-4c25-8a0c-3c809b24dfce",
     "432433d2-409b-494a-9807-23ef964dde3f",
     "594362a5-b824-43bd-8fc8-482989a4d13c",
-    "2e787145-faf0-40ff-9a45-7eecf7cd0150"
+    "2e787145-faf0-40ff-9a45-7eecf7cd0150",
+    "e6f630f0-9fed-4cf1-8ab1-4ebb2dbc5ba4"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -196,7 +197,7 @@
     "Assets/00_ThirdParty/VirtualJoystick/Skins/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/01_Scenes/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/02_Scripts/Core/MainSceneLoader.cs": "8ecd52a460cf3fa2352d3492c2b342026e1dcb9d",
-    "Assets/02_Scripts/Core/SceneRegion.cs": "de04cc947af4ae7de7903868565f91c8b1ef23f4",
+    "Assets/02_Scripts/Core/SceneRegion.cs": "aecf97936834a24ca15907cdd09b961c239459b0",
     "Assets/02_Scripts/Data/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/02_Scripts/Gameplay/Business/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
     "Assets/02_Scripts/Gameplay/Exploration/.gitkeep": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
@@ -267,7 +268,7 @@
     "Assets/02_Scripts/Core/Time/WorldClock.cs": "2fe0f2b3ffded92f83f82762d3049bd8d52660fb",
     "Assets/02_Scripts/Gameplay/Business/CookingStation.cs": "8349679ffee0c87b35a336aff414158e5b6e76db",
     "Assets/02_Scripts/Gameplay/Business/KitchenStock.cs": "86ab38434166a58653533ef07231569af1c457d9",
-    "Assets/02_Scripts/Gameplay/Business/PochaKitchen.cs": "aab8b48077ff6b07ef4c4f94839b8463a32eed49",
+    "Assets/02_Scripts/Gameplay/Business/PochaKitchen.cs": "d24eac3942cd459208876ec8ce254c94a3b7cd84",
     "Assets/02_Scripts/Gameplay/Exploration/HarvestTarget.cs": "b2fb7ca63020a6518a6ca739bc58900b6daf2be9",
     "Assets/02_Scripts/Gameplay/Inventory/Inventory.cs": "b73995f72f6298f7b27d308fe3927d476ce9e82a",
     "Assets/02_Scripts/Gameplay/Session/GameSessionState.cs": "159c2b1267b149247799e3f7e98ec5862cb67f4a",

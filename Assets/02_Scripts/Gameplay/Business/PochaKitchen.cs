@@ -1407,13 +1407,13 @@ namespace HamPocha.Gameplay
                 return;
             }
 
-            if (Stock.HasStaffGrillWork(slot))
+            OutdoorCook cook = Stock.State.SkewerCooks[slot];
+            if (!cook.Started && Stock.HasStaffGrillWork(slot))
             {
                 ShowStaffGrillPrompt(slot);
                 return;
             }
 
-            OutdoorCook cook = Stock.State.SkewerCooks[slot];
             if (!cook.Started)
             {
                 OpenWheel(Wheel.Outdoor, slot);
@@ -1462,24 +1462,26 @@ namespace HamPocha.Gameplay
                 return;
             }
 
+            bool addsToStaffCook = !takeOver && Stock.HasStaffGrillWork(slot);
             bool accepted = takeOver
                 ? Stock.TryTakeOverSkewer(slot, menu, out string message, out bool missingIngredients)
                 : Stock.TryQueueSkewer(slot, menu, out message, out missingIngredients);
             if (accepted)
             {
-                Stock.State.StaffGrillSlot = slot + 1;
-                if (takeOver)
+                if (!addsToStaffCook)
+                    Stock.State.StaffGrillSlot = slot + 1;
+                if (takeOver || addsToStaffCook)
                     _loader.GetComponent<GameSave>()?.RequestSave();
             }
 
             if (missingIngredients)
             {
-                NotifyLocked(message, "outdoor_ingredients_missing", missingIngredients: true);
+                NotifyLocked(message, "outdoor_ingredients_missing", missingIngredients: true, title: "안내");
 
                 return;
             }
 
-            if (takeOver && !accepted)
+            if ((takeOver || addsToStaffCook) && !accepted)
             {
                 NotifyLocked(message, "staff_grill_takeover_rejected");
                 return;
@@ -1795,7 +1797,7 @@ namespace HamPocha.Gameplay
             if (!IsInside && !cook.Started)
             {
                 OutdoorCook grill = Stock.State.SkewerCooks[index];
-                int selection = !grill.Started && grill.StaffReady > 0 ? grill.StaffReadyMenu : grill.Selection;
+                int selection = grill.Selection;
 
                 if (selection > 0)
                     return SkewerKeyStart + selection - 1;
@@ -2615,6 +2617,12 @@ namespace HamPocha.Gameplay
             {
                 bool takeOver = _outdoorTakeoverWheel;
                 CloseWheel();
+                if (_session.CurrentActivity == PlayerActivity.FreeRoam)
+                {
+                    NotifyLocked("영업 시 메뉴 선택이 가능해요", "outdoor_closed", title: "안내");
+                    return;
+                }
+
                 QueueOutdoorRecipeCore(cook, item - SkewerKeyStart, takeOver);
 
                 return;
@@ -2811,8 +2819,9 @@ namespace HamPocha.Gameplay
                 OutdoorCook cook = Stock.State.SkewerCooks[i];
                 int menu = cook.Selection - 1;
                 bool outdoorWheel = _wheel == Wheel.Outdoor && _wheelCook == i;
-                bool canCook = timersAdvance && _session.CanTakeNewOrders && cook.Started && Stock.IsSkewerUnlocked(menu)
-                    && (cook.StaffReserved > 0 || Stock.HasSkewerDisplayRoom(menu));
+                bool canCook = timersAdvance && cook.Started && Stock.IsSkewerUnlocked(menu)
+                    && (cook.FinishingAtClose || (_session.CanTakeNewOrders
+                        && (cook.StaffReserved > 0 || Stock.HasSkewerDisplayRoom(menu))));
                 OutdoorRecipe recipe = cook.Started ? Stock.Skewer(menu) : null;
                 _grillEffects[i]?.Refresh(cook, recipe, outdoorWheel, !IsInside, canCook);
             }
@@ -3401,7 +3410,7 @@ namespace HamPocha.Gameplay
             Stock.ReturnStaffHand();
             ResetStaffRoute();
             CloseOrders();
-            Stock.CancelSkewerCooks();
+            Stock.PrepareSkewersForClose();
         }
 
         internal bool HasGuestsAtClose

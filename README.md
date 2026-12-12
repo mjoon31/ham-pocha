@@ -5,13 +5,13 @@
 <p align="center"><strong>오전에는 숲에서 재료를 모으고, 오후에는 포장마차를 엽니다.</strong></p>
 
 <p align="center">
-  <kbd>Android | 가로 화면</kbd> &nbsp; <kbd>싱글 플레이</kbd> &nbsp; <kbd>개인 개발 | AI 협업</kbd> &nbsp; <kbd>출시 준비 중</kbd>
+  <kbd>Android | 가로 화면</kbd> &nbsp; <kbd>싱글 플레이</kbd> &nbsp; <kbd>개인 개발 | AI 협업</kbd> &nbsp; <kbd>정식 출시</kbd>
 </p>
 
 <p align="center"><strong>장르</strong> 캐주얼 경영 시뮬레이션</p>
 <p align="center"><strong>담당 역할</strong> 게임 설계 | AI 작업 지시와 검수 | Android 실기기 테스트</p>
 <p align="center"><strong>기술 스택</strong> Unity 2022.3.62f3 | C# | URP | Firebase</p>
-<p align="center"><strong>초기 개발 기간</strong> 2026.11.05 ~ 11.06, 11.11 ~ 11.23<br><strong>후속 개발 기간</strong> 2026.11.24 ~ 12.12<br>스토어 출시 준비 중입니다.</p>
+<p align="center"><strong>초기 개발 기간</strong> 2026.11.05 ~ 11.06, 11.11 ~ 11.23<br><strong>후속 개발 기간</strong> 2026.11.24 ~ 12.12<br>2026.12.12 Google Play 정식 출시</p>
 
 <p align="center">
   <a href="https://mjoon31.github.io/mjoon31/projects/ham-pocha/">프로젝트 상세 소개</a>
@@ -81,8 +81,8 @@
 | [테스트 기록](Docs/Test/Logs/README.md) | Unity와 Android에서 확인한 범위 |
 | [문서 목차](Docs/README.md) | 기획, 기술, 검증 자료의 진입점 |
 
-### 출시 준비
+### 정식 출시
 
-2026.12.02 기준 비공개 테스트 피드백을 반영하며 출시를 준비하고 있습니다. [빌드별 테스트 결과](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)
+2026년 12월 12일, 햄포차 Android 1.1.1을 Google Play에 정식 출시했습니다. [Google Play에서 보기](https://play.google.com/store/apps/details?id=com.mjoon31.hampocha&hl=ko&gl=KR) · [빌드별 테스트 결과](https://github.com/mjoon31/ham-pocha/wiki/Validation-and-Status)
 
 플레이 영상, 스크린샷과 프로젝트 자료는 [프로젝트 상세 소개](https://mjoon31.github.io/mjoon31/projects/ham-pocha/)와 [프로젝트 자료](https://mjoon31.github.io/mjoon31/projects/ham-pocha/#resources)에 모았습니다.

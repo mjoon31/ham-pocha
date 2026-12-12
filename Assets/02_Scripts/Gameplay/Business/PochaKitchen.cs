@@ -1476,7 +1476,7 @@ namespace HamPocha.Gameplay
 
             if (missingIngredients)
             {
-                NotifyLocked(message, "outdoor_ingredients_missing", missingIngredients: true);
+                NotifyLocked(message, "outdoor_ingredients_missing", missingIngredients: true, title: "안내");
 
                 return;
             }
@@ -2617,6 +2617,12 @@ namespace HamPocha.Gameplay
             {
                 bool takeOver = _outdoorTakeoverWheel;
                 CloseWheel();
+                if (_session.CurrentActivity == PlayerActivity.FreeRoam)
+                {
+                    NotifyLocked("영업 시 메뉴 선택이 가능해요", "outdoor_closed", title: "안내");
+                    return;
+                }
+
                 QueueOutdoorRecipeCore(cook, item - SkewerKeyStart, takeOver);
 
                 return;

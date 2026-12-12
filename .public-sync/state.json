@@ -126,7 +126,8 @@
     "a151afeb-6f53-441f-a58a-27f6957ebfc6",
     "7ccdaecd-7f01-4209-884e-7208f0f6dc94",
     "0759e400-3d27-4bac-b23e-7b1fd189d41b",
-    "7f105705-9b75-4356-a662-a476a99f6af7"
+    "7f105705-9b75-4356-a662-a476a99f6af7",
+    "d989b610-2a97-43e6-8199-3fe160d4ba95"
   ],
   "managed": {
     "Docs/Architecture/ADR_Template.md": "82f503880c5ed4c1bbc327b7008d5321f897957f",
@@ -262,7 +263,7 @@
     "Assets/02_Scripts/Core/Time/WorldClock.cs": "2fe0f2b3ffded92f83f82762d3049bd8d52660fb",
     "Assets/02_Scripts/Gameplay/Business/CookingStation.cs": "8349679ffee0c87b35a336aff414158e5b6e76db",
     "Assets/02_Scripts/Gameplay/Business/KitchenStock.cs": "86ab38434166a58653533ef07231569af1c457d9",
-    "Assets/02_Scripts/Gameplay/Business/PochaKitchen.cs": "1bf0822dec9ad5728a913fd2f8360243580fea48",
+    "Assets/02_Scripts/Gameplay/Business/PochaKitchen.cs": "aab8b48077ff6b07ef4c4f94839b8463a32eed49",
     "Assets/02_Scripts/Gameplay/Exploration/HarvestTarget.cs": "b2fb7ca63020a6518a6ca739bc58900b6daf2be9",
     "Assets/02_Scripts/Gameplay/Inventory/Inventory.cs": "b73995f72f6298f7b27d308fe3927d476ce9e82a",
     "Assets/02_Scripts/Gameplay/Session/GameSessionState.cs": "159c2b1267b149247799e3f7e98ec5862cb67f4a",

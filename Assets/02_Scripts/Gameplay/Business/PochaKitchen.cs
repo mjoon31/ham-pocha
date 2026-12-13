@@ -24,6 +24,7 @@ namespace HamPocha.Gameplay
         public KitchenStock Stock { get; private set; }
         public bool IsInside { get; private set; }
         internal bool InteriorLoadFailed => _interiorLoadFailed;
+        internal bool InteriorReady => _interiorReady;
 
         public bool HasWheel { get { return _wheel != Wheel.None; } }
 
@@ -57,14 +58,18 @@ namespace HamPocha.Gameplay
 
         public PlayerMotor InsideMotor { get; private set; }
         public Rigidbody InsideBody { get; private set; }
-        public bool CanDrawHud => _loader.CurrentScene == SceneType.Village
-            && _loader.HasActiveScene
+        private bool HasGameplayRegion => _loader.HasActiveScene
             && !_loader.IsTransitioning
             && !_loader.IsStartupLoading
             && !_loader.IsSessionBlocked
             && !IsIntro;
 
+        public bool CanDrawHud => HasGameplayRegion && _loader.CurrentScene == SceneType.Village;
         public bool CanShow => CanDrawHud && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen && (!_loader.IsUiOpen || HasWheel);
+        internal bool CanShowSummary => HasGameplayRegion && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen
+            && !_loader.IsUiOpen && !HasWheel
+            && !(SceneLoadManager.IsForest(_loader.CurrentScene) && _loader.SavedForestDefeat)
+            && Sales.SummaryPending;
 
         internal bool CanOpenFromCurrentPosition
         {
@@ -547,17 +552,19 @@ namespace HamPocha.Gameplay
             if (_loader == null)
                 return;
 
-            if (!_loader.IsTransitioning
-                && _loader.CurrentScene == SceneType.Village
-                && _loader.CurrentRegion != null)
-            {
-                if (_village != _loader.CurrentRegion.transform)
-                    BindVillage(_loader.CurrentRegion.transform);
+            bool playerInVillage = _loader.CurrentScene == SceneType.Village;
+            SceneRegion village = playerInVillage ? _loader.CurrentRegion : _loader.BackgroundBusinessVillage;
 
-                if (!_loading && !_interiorReady && !_interiorLoadFailed && (!_loader.IsStartupLoading || _restoreView) && !IsIntro)
+            if (!_loader.IsTransitioning && village != null)
+            {
+                if (_village != village.transform)
+                    BindVillage(village.transform);
+
+                if (!_loading && !_interiorReady && !_interiorLoadFailed
+                    && (!_loader.IsStartupLoading || _restoreView || !playerInVillage) && !IsIntro)
                     StartCoroutine(LoadInterior());
 
-                if (_restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
+                if (playerInVillage && _restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
                 {
                     _restoreView = false;
                     SetView(true);
@@ -607,7 +614,7 @@ namespace HamPocha.Gameplay
             ApplyCarriedItemHeight(_insideHeldHeight);
             ApplyCarriedItemHeight(_insideSecondHeight);
 
-            if (_loader.CurrentScene != SceneType.Village || _loader.IsTransitioning)
+            if (village == null || _loader.IsTransitioning)
                 return;
 
             if (_clock.CanAdvanceTimers)
@@ -3075,7 +3082,7 @@ namespace HamPocha.Gameplay
                     {
                         order.Phase = 2;
                         order.Remaining = _timing.AcceptWaitSeconds;
-                        Sfx.Play(SfxCue.MenuOpen);
+                        Sales.PlayBusinessSound(SfxCue.MenuOpen);
                     }
                     else
                     {
@@ -3458,6 +3465,24 @@ namespace HamPocha.Gameplay
             }
         }
 
+        internal bool HasBackgroundWork
+        {
+            get
+            {
+                if (Stock == null)
+                    return false;
+
+                if (HasGuestsAtClose)
+                    return true;
+
+                foreach (OutdoorCook cook in Stock.State.SkewerCooks)
+                    if (cook.FinishingAtClose)
+                        return true;
+
+                return false;
+            }
+        }
+
         internal void ReleaseArrivingOrders()
         {
             if (Stock == null)
@@ -3491,7 +3516,7 @@ namespace HamPocha.Gameplay
             order.Remaining = outcome == OrderOutcome.BusinessClosed ? WalkSeconds : WalkSeconds + PoseMotion.ReactionHoldSeconds;
 
             if (outcome == OrderOutcome.Served)
-                Sfx.Play(SfxCue.Happy);
+                Sales.PlayBusinessSound(SfxCue.Happy);
 
             Sales.RecordOrderOutcome(outcome, order.Gold, order.Xp, order.Menu);
             Debug.Log($"[Gameplay] event=pocha_order result={outcome} menu={order.Menu}", this);
@@ -3633,7 +3658,7 @@ namespace HamPocha.Gameplay
             int menu = recipe == null ? (int)legacyDish : BusinessSaveData.IndoorMenuCount + skewer;
 
             Sales.RecordOrderOutcome(OrderOutcome.Served, gold, xp, menu);
-            Sfx.Play(SfxCue.Gold);
+            Sales.PlayBusinessSound(SfxCue.Gold);
             Debug.Log($"[Gameplay] event=outdoor_sale result=paid skewer={skewer} legacy={legacyDish} gold={gold} xp={xp}", this);
 
             return true;

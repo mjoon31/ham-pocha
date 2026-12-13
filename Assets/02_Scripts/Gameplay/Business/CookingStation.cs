@@ -243,6 +243,12 @@ namespace HamPocha.Gameplay
             }
         }
 
+        internal void PlayBusinessSound(SfxCue cue)
+        {
+            if (_loader == null || _loader.CurrentScene == SceneType.Village)
+                Sfx.Play(cue);
+        }
+
         private void Update()
         {
             bool running = _session.CurrentActivity == PlayerActivity.Business;
@@ -262,7 +268,7 @@ namespace HamPocha.Gameplay
                     if (job.Elapsed >= job.Duration)
                     {
                         Version++;
-                        Sfx.Play(SfxCue.CookReady);
+                        PlayBusinessSound(SfxCue.CookReady);
                         Debug.Log($"[Gameplay] event=cook_job result=ready recipe={job.Recipe}", this);
                     }
                 }
@@ -1060,19 +1066,19 @@ namespace HamPocha.Gameplay
                     }
 
                     if (gold > 0)
-                        Sfx.Play(SfxCue.Gold);
+                        PlayBusinessSound(SfxCue.Gold);
 
                     Debug.Log($"[Gameplay] frame={Time.frameCount} event=sale_reward result=granted gold={gold} xp={ToExperience(xp)} level={Level}", this);
                     break;
 
                 case OrderOutcome.WrongFood:
                     WrongFoodCount++;
-                    Sfx.Play(SfxCue.Angry);
+                    PlayBusinessSound(SfxCue.Angry);
                     break;
 
                 case OrderOutcome.Missed:
                     MissedCount++;
-                    Sfx.Play(SfxCue.Angry);
+                    PlayBusinessSound(SfxCue.Angry);
                     break;
 
                 case OrderOutcome.BusinessClosed:

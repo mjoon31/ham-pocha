@@ -1737,7 +1737,7 @@ namespace HamPocha.UI
 
                 case 5:
                     if (!State.NoticeClosed)
-                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업창에서 직접 마감할 수도 있어요.");
+                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업창에서 직접 마감할 수도 있어요.");
                     else if (_session.CurrentActivity == PlayerActivity.Business || _station.SummaryPending)
                         PresentAction(kitchen?.TutorialBusinessAction);
                     else

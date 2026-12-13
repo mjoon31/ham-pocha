@@ -5,6 +5,7 @@ namespace HamPocha.Core
     // 지역 씬의 유일한 루트에 붙인다. 지형·소품·지역 객체는 모두 이 아래에 둔다.
     public class SceneRegion : MonoBehaviour
     {
+        private const float VillageSeparation = 256f;
         [SerializeField]
         private SceneType _sceneType;
         [SerializeField]
@@ -13,10 +14,21 @@ namespace HamPocha.Core
         private Transform[] _arrivalPoints;
         [SerializeField]
         private bool _saveInRegionSpace;
+        private bool _positionedAwayFromVillage;
 
         public SceneType SceneType { get { return _sceneType; } }
 
         public Transform EntryPoint { get { return _entryPoint; } }
+
+        internal void PositionAwayFromVillage()
+        {
+            if (_sceneType == SceneType.Village || _positionedAwayFromVillage)
+                return;
+
+            // 플레이어가 집이나 숲에 있어도 마을의 물리와 영업을 유지할 수 있다.
+            transform.position += Vector3.left * VillageSeparation;
+            _positionedAwayFromVillage = true;
+        }
 
         // 회전된 지역도 기존 저장과 같은 지역 내부 좌표와 방향을 기록한다.
         internal Vector3 ToSavePosition(Vector3 position)

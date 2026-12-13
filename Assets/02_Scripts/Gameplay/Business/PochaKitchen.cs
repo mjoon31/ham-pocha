@@ -71,24 +71,6 @@ namespace HamPocha.Gameplay
             && !(SceneLoadManager.IsForest(_loader.CurrentScene) && _loader.SavedForestDefeat)
             && Sales.SummaryPending;
 
-        internal bool CanOpenFromCurrentPosition
-        {
-            get
-            {
-                if (!CanDrawHud || _loader.PlayerBody == null)
-                    return false;
-
-                if (IsInside)
-                    return true;
-
-                Vector3 position = _loader.PlayerBody.position;
-
-                position.y = _businessArea.center.y;
-
-                return _businessArea.Contains(position);
-            }
-        }
-
         internal bool IsTutorialMenuPaused => _loader.IsTutorialMenuPaused;
 
         internal float OrderDuration(int phase) => phase == 2 ? _timing.AcceptWaitSeconds : _timing.FoodWaitSeconds;
@@ -101,7 +83,6 @@ namespace HamPocha.Gameplay
         private const float OrderFacingHalfAngle = 22.5f;
         private const float CounterOrderHalfAngle = 45f;
         private const double InsideTargetSwitchSeconds = .075d;
-        private const float HouseYardBoundaryOffset = 3.15f;
         // 사진의 바닥 격자 기준으로 왼쪽 끝, 두 자리 경계, 오른쪽 끝을 지정한다.
         private static readonly float[] CounterSlotEdges = { -3.82f, -1.51f, .80f, 2.60f };
         // 기존 기본 폭이 두 칸이므로 그 1/4이 좌우에 추가할 반 칸이다. 끝자리는 원래 경계를 유지한다.
@@ -231,8 +212,7 @@ namespace HamPocha.Gameplay
         private bool _enterWhenReady;
         private bool _interiorLoadFailed;
         private bool _restoreView;
-        private Bounds _businessArea, _viewArea;
-        private Transform _houseYard;
+        private Bounds _marketViewArea;
 
         private Transform MarketPoint => _market == null ? null : _market.InteractionPoint;
         internal Camera InteriorCamera => _insideCamera;
@@ -641,7 +621,6 @@ namespace HamPocha.Gameplay
         private void BindVillage(Transform village)
         {
             _village = village;
-            _houseYard = village.Find("PlayerHouse/YardPaving");
             _market = village.GetComponentInChildren<MarketInteractable>();
             _marketFootprints = _market != null ? _market.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
             System.Array.Clear(_indoorResidents, 0, _indoorResidents.Length);
@@ -655,15 +634,15 @@ namespace HamPocha.Gameplay
 
             if (_market != null)
             {
-                _viewArea = _market.InteractionBounds;
+                Bounds interactionArea = _market.InteractionBounds;
 
                 if (MarketPoint != null)
-                    _viewArea.Encapsulate(MarketPoint.position);
+                    interactionArea.Encapsulate(MarketPoint.position);
 
-                _viewArea.Expand(new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
-                // 마을 영업 화면의 빨간 경계처럼 포차 앞마당의 빈 이동 공간도 포함한다.
-                _businessArea = new Bounds(_market.transform.position + new Vector3(.2f, 0f, -2.4f), new Vector3(19f, 0f, 17f));
-                _businessArea.Encapsulate(_viewArea);
+                interactionArea.Expand(new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
+                // 마을에서 포차 내부 시점으로 전환할 수 있는 범위다.
+                _marketViewArea = new Bounds(_market.transform.position + new Vector3(.2f, 0f, -2.4f), new Vector3(19f, 0f, 17f));
+                _marketViewArea.Encapsulate(interactionArea);
             }
 
             _outdoorRoot = village.Find("OutdoorKitchen");
@@ -691,18 +670,18 @@ namespace HamPocha.Gameplay
                 return;
 
             if (_counter != null)
-                AddBusinessPoint(_counter.position);
+                AddViewPoint(_counter.position);
 
             foreach (Transform cooker in _outdoor)
                 if (cooker != null)
-                    AddBusinessPoint(cooker.position);
+                    AddViewPoint(cooker.position);
 
             foreach (TableOrder table in village.GetComponentsInChildren<TableOrder>(true))
             {
                 if (table.IsTakeaway || table.MarketIndex != 0)
                     continue;
 
-                AddBusinessPoint(table.transform.position);
+                AddViewPoint(table.transform.position);
 
                 if (table.SlotIndex >= 0 && table.SlotIndex < _outdoorTables.Length)
                     _outdoorTables[table.SlotIndex] = table;
@@ -914,39 +893,27 @@ namespace HamPocha.Gameplay
             InsideBody.position = clearPosition;
         }
 
-        private void AddBusinessPoint(Vector3 point)
+        private void AddViewPoint(Vector3 point)
         {
             Bounds fixtureArea = new Bounds(point, new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
 
-            _viewArea.Encapsulate(fixtureArea);
-            _businessArea.Encapsulate(fixtureArea);
-        }
-
-        internal Vector3 ClampBusinessPosition(Vector3 position)
-        {
-            if (_market == null)
-                return position;
-
-            position.x = Mathf.Clamp(position.x, _businessArea.min.x, _businessArea.max.x);
-            position.z = Mathf.Clamp(position.z, _businessArea.min.z, _businessArea.max.z);
-
-            if (_houseYard != null)
-            {
-                Vector3 towardPocha = _houseYard.right;
-                float distance = Vector3.Dot(position - _houseYard.position, towardPocha);
-
-                if (distance < HouseYardBoundaryOffset)
-                    position += towardPocha * (HouseYardBoundaryOffset - distance);
-            }
-
-            return position;
+            _marketViewArea.Encapsulate(fixtureArea);
         }
 
         internal bool CanSwitchView
         {
             get
             {
-                return _market != null && CanOpenFromCurrentPosition;
+                if (_market == null || !CanDrawHud || _loader.PlayerBody == null)
+                    return false;
+
+                if (IsInside)
+                    return true;
+
+                Vector3 position = _loader.PlayerBody.position;
+                position.y = _marketViewArea.center.y;
+
+                return _marketViewArea.Contains(position);
             }
         }
 

@@ -1737,7 +1737,7 @@ namespace HamPocha.UI
 
                 case 5:
                     if (!State.NoticeClosed)
-                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업 중에는 포차 영업권 안에서 이동할 수 있어요. 영업창에서 직접 마감할 수도 있어요.");
+                        PresentLesson("이제 영업 시간 동안 자유롭게 영업해 보세요. 영업창에서 직접 마감할 수도 있어요.");
                     else if (_session.CurrentActivity == PlayerActivity.Business || _station.SummaryPending)
                         PresentAction(kitchen?.TutorialBusinessAction);
                     else
@@ -1916,8 +1916,8 @@ namespace HamPocha.UI
 
                 if (_businessTip == CheckSummaryTip)
                     SetGuideText("결산에서 오늘 서빙 결과와 수입을 확인하세요. 결산을 닫으면 다음 안내로 이어져요.");
-                else if (_businessTip == 21)
-                    SetGuideText("손님의 주문은 25초 안에 받고, 수락 후 50초 안에 서빙하세요. 조리대에서 레시피를 고른 뒤 냉장고의 재료를 한 개씩 넣으면 자동으로 조리돼요. 시간이 지나면 주문은 끝나요. 다른 음식을 주면 음식이 소모돼요. 두 경우 모두 보상은 없어요.");
+                else if (_businessTip == 21 && kitchen != null)
+                    SetGuideText(kitchen.OrderWaitGuide + " 조리대에서 레시피를 고른 뒤 냉장고의 재료를 한 개씩 넣으면 자동으로 조리돼요. 시간이 지나면 주문은 끝나요. 다른 음식을 주면 음식이 소모돼요. 두 경우 모두 보상은 없어요.");
                 else
                     SetGuideText(PochaKitchen.BusinessTips[_businessTip]);
             }

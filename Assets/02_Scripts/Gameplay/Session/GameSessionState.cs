@@ -34,6 +34,9 @@ namespace HamPocha.Gameplay
         public const int ClosingHour = 24;
         public const int ExplorationEntryCost = 12;
         public const int BusinessStartCost = 25;
+        internal const string CloseBusinessNotice = "영업을 마감하세요";
+        private const string StaffOnTheWayNotice = "포차 직원이 출근 중입니다";
+        internal const string ConfirmBusinessSummaryNotice = "마감 정산을 먼저 확인해주세요";
 
         internal static string BusinessFatigueRequirement => $"영업을 시작하려면 피로 {BusinessStartCost}이 필요합니다.";
         private static string ExplorationFatigueRequirement => $"탐험을 시작하려면 피로 {ExplorationEntryCost}이 필요합니다.";
@@ -52,6 +55,7 @@ namespace HamPocha.Gameplay
         public string Nickname { get; private set; } = "";
 
         private CookingStation _station;
+        private SceneLoadManager _loader;
         private int _openedBusinessDay;
 
         internal bool CanTakeNewOrders => CurrentActivity == PlayerActivity.Business
@@ -136,6 +140,7 @@ namespace HamPocha.Gameplay
         private void Awake()
         {
             _station = GetComponent<CookingStation>();
+            _loader = GetComponent<SceneLoadManager>();
 
             if (_worldClock == null || _fatigue == null || _pacing == null)
             {
@@ -248,29 +253,42 @@ namespace HamPocha.Gameplay
             return true;
         }
 
-        public bool CanEnterRegion(SceneType region, out string message)
+        internal bool TryGetForestBusinessNotice(out string message)
         {
-            if (CurrentActivity == PlayerActivity.Business)
-            {
-                message = "영업을 종료한 뒤 다른 구역으로 이동하세요";
-
+            message = string.Empty;
+            if (CurrentActivity != PlayerActivity.Business)
                 return false;
+
+            if (_station == null || !Growth.StaffEmployed(_station.Progress, StaffKind.Pocha))
+            {
+                message = CloseBusinessNotice;
+                return true;
             }
 
+            if (PochaKitchen.Current?.IsPochaStaffWorking == true)
+                return false;
+
+            message = StaffOnTheWayNotice;
+            return true;
+        }
+
+        public bool CanEnterRegion(SceneType region, out string message)
+        {
             bool isForest = SceneLoadManager.IsForest(region);
 
-            CookingStation station = GetComponent<CookingStation>();
+            if (isForest && TryGetForestBusinessNotice(out message))
+                return false;
 
-            if (isForest && station != null && station.SummaryPending)
+            if (isForest && HasPendingBusinessSummary)
             {
-                message = "마감 정산을 먼저 확인해주세요";
+                message = ConfirmBusinessSummaryNotice;
 
                 return false;
             }
 
             int forestIndex = (int)region - (int)SceneType.Forest01;
 
-            if (isForest && station != null && !station.IsForestOwned(forestIndex))
+            if (isForest && _station != null && !_station.IsForestOwned(forestIndex))
             {
                 message = region == SceneType.Forest04 ? Growth.WinterForestRequirement : "해당 숲 재료를 사용하는 음식을 해금하세요";
 
@@ -314,17 +332,20 @@ namespace HamPocha.Gameplay
                         return false;
                     }
 
-                    SetActivity(PlayerActivity.Exploration);
+                    if (CurrentActivity != PlayerActivity.Business)
+                        SetActivity(PlayerActivity.Exploration);
                     break;
 
                 default:
-                    if (CurrentActivity == PlayerActivity.Exploration)
+                    if (CurrentActivity == PlayerActivity.Exploration
+                        || (CurrentActivity == PlayerActivity.Business && _loader != null && SceneLoadManager.IsForest(_loader.CurrentScene)))
                     {
                         CompletedExplorations = 1;
                         Debug.Log("[Gameplay] event=activity_completed type=exploration result=recorded", this);
                     }
 
-                    SetActivity(PlayerActivity.FreeRoam);
+                    if (CurrentActivity != PlayerActivity.Business)
+                        SetActivity(PlayerActivity.FreeRoam);
                     break;
             }
 
@@ -414,7 +435,8 @@ namespace HamPocha.Gameplay
             bool midnight = IsClosing || !_worldClock.IsDaytime;
 
             SetBusinessState(DailyBusinessState.Closed);
-            SetActivity(PlayerActivity.FreeRoam);
+            bool inForest = _loader != null && SceneLoadManager.IsForest(_loader.CurrentScene);
+            SetActivity(inForest ? PlayerActivity.Exploration : PlayerActivity.FreeRoam);
 
             if (_station != null)
                 _station.CompleteBusinessIfNeeded(midnight, manual);
@@ -430,6 +452,18 @@ namespace HamPocha.Gameplay
             {
                 message = "집의 침대에서 취침하세요";
 
+                return false;
+            }
+
+            if (CurrentActivity == PlayerActivity.Business)
+            {
+                message = CloseBusinessNotice;
+                return false;
+            }
+
+            if (HasPendingBusinessSummary)
+            {
+                message = ConfirmBusinessSummaryNotice;
                 return false;
             }
 

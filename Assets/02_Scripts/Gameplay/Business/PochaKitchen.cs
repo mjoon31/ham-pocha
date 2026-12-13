@@ -24,6 +24,7 @@ namespace HamPocha.Gameplay
         public KitchenStock Stock { get; private set; }
         public bool IsInside { get; private set; }
         internal bool InteriorLoadFailed => _interiorLoadFailed;
+        internal bool InteriorReady => _interiorReady;
 
         public bool HasWheel { get { return _wheel != Wheel.None; } }
 
@@ -57,36 +58,23 @@ namespace HamPocha.Gameplay
 
         public PlayerMotor InsideMotor { get; private set; }
         public Rigidbody InsideBody { get; private set; }
-        public bool CanDrawHud => _loader.CurrentScene == SceneType.Village
-            && _loader.HasActiveScene
+        private bool HasGameplayRegion => _loader.HasActiveScene
             && !_loader.IsTransitioning
             && !_loader.IsStartupLoading
             && !_loader.IsSessionBlocked
             && !IsIntro;
 
+        public bool CanDrawHud => HasGameplayRegion && _loader.CurrentScene == SceneType.Village;
         public bool CanShow => CanDrawHud && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen && (!_loader.IsUiOpen || HasWheel);
-
-        internal bool CanOpenFromCurrentPosition
-        {
-            get
-            {
-                if (!CanDrawHud || _loader.PlayerBody == null)
-                    return false;
-
-                if (IsInside)
-                    return true;
-
-                Vector3 position = _loader.PlayerBody.position;
-
-                position.y = _businessArea.center.y;
-
-                return _businessArea.Contains(position);
-            }
-        }
+        internal bool CanShowSummary => HasGameplayRegion && !_loader.IsMenuPaused && !_loader.IsTravelPromptOpen
+            && !_loader.IsUiOpen && !HasWheel
+            && !(SceneLoadManager.IsForest(_loader.CurrentScene) && _loader.SavedForestDefeat)
+            && Sales.SummaryPending;
 
         internal bool IsTutorialMenuPaused => _loader.IsTutorialMenuPaused;
 
         internal float OrderDuration(int phase) => phase == 2 ? _timing.AcceptWaitSeconds : _timing.FoodWaitSeconds;
+        internal string OrderWaitGuide => $"손님의 주문은 {_timing.AcceptWaitSeconds:0.##}초 안에 받고, 수락 후 {_timing.FoodWaitSeconds:0.##}초 안에 서빙하세요.";
 
         private const float Range = 1.20f;
         private const float MarketEntryRange = .75f;
@@ -95,7 +83,6 @@ namespace HamPocha.Gameplay
         private const float OrderFacingHalfAngle = 22.5f;
         private const float CounterOrderHalfAngle = 45f;
         private const double InsideTargetSwitchSeconds = .075d;
-        private const float HouseYardBoundaryOffset = 3.15f;
         // 사진의 바닥 격자 기준으로 왼쪽 끝, 두 자리 경계, 오른쪽 끝을 지정한다.
         private static readonly float[] CounterSlotEdges = { -3.82f, -1.51f, .80f, 2.60f };
         // 기존 기본 폭이 두 칸이므로 그 1/4이 좌우에 추가할 반 칸이다. 끝자리는 원래 경계를 유지한다.
@@ -160,6 +147,7 @@ namespace HamPocha.Gameplay
         private Camera _insideCamera;
         private float _insideSpawnHeight;
         private Transform _insideRoom;
+        private Transform _emergencyExitPoint;
         private Vector3 _insideSpawn;
         private BoxCollider _insideFloor;
         private float _insideMinX;
@@ -224,8 +212,7 @@ namespace HamPocha.Gameplay
         private bool _enterWhenReady;
         private bool _interiorLoadFailed;
         private bool _restoreView;
-        private Bounds _businessArea, _viewArea;
-        private Transform _houseYard;
+        private Bounds _marketViewArea;
 
         private Transform MarketPoint => _market == null ? null : _market.InteractionPoint;
         internal Camera InteriorCamera => _insideCamera;
@@ -487,6 +474,29 @@ namespace HamPocha.Gameplay
 
         internal void QueueInteriorView() => _restoreView = true;
 
+        internal bool TryEmergencyExit()
+        {
+            if (!IsInside || !_interiorReady || !_loader.IsMenuPaused || _loader.IsTransitioning
+                || InsideBody == null || !InsideBody.isKinematic || _emergencyExitPoint == null)
+            {
+                Debug.LogWarning("[Gameplay] event=pocha_emergency_exit result=rejected reason=interior_not_ready", this);
+                return false;
+            }
+
+            Vector3 destination = _emergencyExitPoint.position;
+            if (!SceneRegion.IsRoomPositionClear(destination, _insideFloor, InsideBody.GetComponent<CapsuleCollider>()))
+            {
+                Debug.LogWarning("[Gameplay] event=pocha_emergency_exit result=rejected reason=destination_blocked", this);
+                return false;
+            }
+
+            InsideBody.position = destination;
+            Physics.SyncTransforms();
+            ClearTarget();
+            Debug.Log("[Gameplay] event=pocha_emergency_exit result=moved", this);
+            return true;
+        }
+
         public KitchenSaveData Capture()
         {
             if (InsideBody != null)
@@ -523,17 +533,19 @@ namespace HamPocha.Gameplay
             if (_loader == null)
                 return;
 
-            if (!_loader.IsTransitioning
-                && _loader.CurrentScene == SceneType.Village
-                && _loader.CurrentRegion != null)
-            {
-                if (_village != _loader.CurrentRegion.transform)
-                    BindVillage(_loader.CurrentRegion.transform);
+            bool playerInVillage = _loader.CurrentScene == SceneType.Village;
+            SceneRegion village = playerInVillage ? _loader.CurrentRegion : _loader.BackgroundBusinessVillage;
 
-                if (!_loading && !_interiorReady && !_interiorLoadFailed && (!_loader.IsStartupLoading || _restoreView) && !IsIntro)
+            if (!_loader.IsTransitioning && village != null)
+            {
+                if (_village != village.transform)
+                    BindVillage(village.transform);
+
+                if (!_loading && !_interiorReady && !_interiorLoadFailed
+                    && (!_loader.IsStartupLoading || _restoreView || !playerInVillage) && !IsIntro)
                     StartCoroutine(LoadInterior());
 
-                if (_restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
+                if (playerInVillage && _restoreView && _interiorReady && !_loader.IsSessionBlocked && (CanShow || _loader.IsStartupLoading))
                 {
                     _restoreView = false;
                     SetView(true);
@@ -583,7 +595,7 @@ namespace HamPocha.Gameplay
             ApplyCarriedItemHeight(_insideHeldHeight);
             ApplyCarriedItemHeight(_insideSecondHeight);
 
-            if (_loader.CurrentScene != SceneType.Village || _loader.IsTransitioning)
+            if (village == null || _loader.IsTransitioning)
                 return;
 
             if (_clock.CanAdvanceTimers)
@@ -609,7 +621,6 @@ namespace HamPocha.Gameplay
         private void BindVillage(Transform village)
         {
             _village = village;
-            _houseYard = village.Find("PlayerHouse/YardPaving");
             _market = village.GetComponentInChildren<MarketInteractable>();
             _marketFootprints = _market != null ? _market.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
             System.Array.Clear(_indoorResidents, 0, _indoorResidents.Length);
@@ -623,15 +634,15 @@ namespace HamPocha.Gameplay
 
             if (_market != null)
             {
-                _viewArea = _market.InteractionBounds;
+                Bounds interactionArea = _market.InteractionBounds;
 
                 if (MarketPoint != null)
-                    _viewArea.Encapsulate(MarketPoint.position);
+                    interactionArea.Encapsulate(MarketPoint.position);
 
-                _viewArea.Expand(new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
-                // 마을 영업 화면의 빨간 경계처럼 포차 앞마당의 빈 이동 공간도 포함한다.
-                _businessArea = new Bounds(_market.transform.position + new Vector3(.2f, 0f, -2.4f), new Vector3(19f, 0f, 17f));
-                _businessArea.Encapsulate(_viewArea);
+                interactionArea.Expand(new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
+                // 마을에서 포차 내부 시점으로 전환할 수 있는 범위다.
+                _marketViewArea = new Bounds(_market.transform.position + new Vector3(.2f, 0f, -2.4f), new Vector3(19f, 0f, 17f));
+                _marketViewArea.Encapsulate(interactionArea);
             }
 
             _outdoorRoot = village.Find("OutdoorKitchen");
@@ -659,18 +670,18 @@ namespace HamPocha.Gameplay
                 return;
 
             if (_counter != null)
-                AddBusinessPoint(_counter.position);
+                AddViewPoint(_counter.position);
 
             foreach (Transform cooker in _outdoor)
                 if (cooker != null)
-                    AddBusinessPoint(cooker.position);
+                    AddViewPoint(cooker.position);
 
             foreach (TableOrder table in village.GetComponentsInChildren<TableOrder>(true))
             {
                 if (table.IsTakeaway || table.MarketIndex != 0)
                     continue;
 
-                AddBusinessPoint(table.transform.position);
+                AddViewPoint(table.transform.position);
 
                 if (table.SlotIndex >= 0 && table.SlotIndex < _outdoorTables.Length)
                     _outdoorTables[table.SlotIndex] = table;
@@ -714,6 +725,7 @@ namespace HamPocha.Gameplay
             _exitMat = root.Find("Decor/ExitMat")?.GetComponent<BoxCollider>();
 
             Transform player = root.Find("InteriorPlayer");
+            _emergencyExitPoint = root.Find("EmergencyExitPoint");
 
             _insideFloor = root.Find("KitchenFloor")?.GetComponent<BoxCollider>();
 
@@ -872,7 +884,8 @@ namespace HamPocha.Gameplay
             saved.z = Mathf.Clamp(saved.z, _insideMinZ, _insideMaxZ);
 
             Vector3 position = _insideRoom.TransformPoint(saved);
-            Vector3 clearPosition = SceneRegion.FindRoomRestorePosition(position, _insideSpawn, _insideFloor, InsideBody.GetComponent<CapsuleCollider>());
+            Vector3 fallback = _emergencyExitPoint != null ? _emergencyExitPoint.position : _insideSpawn;
+            Vector3 clearPosition = SceneRegion.FindRoomRestorePosition(position, fallback, _insideFloor, InsideBody.GetComponent<CapsuleCollider>());
 
             if (clearPosition != position)
                 Debug.LogWarning("[Save] event=pocha_position_restore result=adjusted reason=interior_layout_obstacle", this);
@@ -880,39 +893,27 @@ namespace HamPocha.Gameplay
             InsideBody.position = clearPosition;
         }
 
-        private void AddBusinessPoint(Vector3 point)
+        private void AddViewPoint(Vector3 point)
         {
             Bounds fixtureArea = new Bounds(point, new Vector3(ViewAreaMargin * 2f, 0f, ViewAreaMargin * 2f));
 
-            _viewArea.Encapsulate(fixtureArea);
-            _businessArea.Encapsulate(fixtureArea);
-        }
-
-        internal Vector3 ClampBusinessPosition(Vector3 position)
-        {
-            if (_market == null)
-                return position;
-
-            position.x = Mathf.Clamp(position.x, _businessArea.min.x, _businessArea.max.x);
-            position.z = Mathf.Clamp(position.z, _businessArea.min.z, _businessArea.max.z);
-
-            if (_houseYard != null)
-            {
-                Vector3 towardPocha = _houseYard.right;
-                float distance = Vector3.Dot(position - _houseYard.position, towardPocha);
-
-                if (distance < HouseYardBoundaryOffset)
-                    position += towardPocha * (HouseYardBoundaryOffset - distance);
-            }
-
-            return position;
+            _marketViewArea.Encapsulate(fixtureArea);
         }
 
         internal bool CanSwitchView
         {
             get
             {
-                return _market != null && CanOpenFromCurrentPosition;
+                if (_market == null || !CanDrawHud || _loader.PlayerBody == null)
+                    return false;
+
+                if (IsInside)
+                    return true;
+
+                Vector3 position = _loader.PlayerBody.position;
+                position.y = _marketViewArea.center.y;
+
+                return _marketViewArea.Contains(position);
             }
         }
 
@@ -1552,7 +1553,7 @@ namespace HamPocha.Gameplay
             "완성된 조리대 가까이에서 상호작용으로 음식을 꺼내세요",
             "재료를 모두 넣으면 자동으로 조리돼요. 기다리는 동안 다른 손님의 주문도 받을 수 있어요. 조리가 끝나면 조리대에서 음식을 집으세요",
             "조리대 메뉴 아래에 표시된 재료를 냉장고에서 꺼내 넣으세요",
-            "물음표가 뜬 손님에게 다가가 25초 안에 주문을 받으세요. 수락하고 나면 50초 안에 서빙해야 해요",
+            "물음표가 뜬 손님에게 다가가 주문을 받고, 제한 시간 안에 서빙하세요",
             "냉장고에 재료를 일괄 보관해 다음 주문을 준비하세요",
             "실내 주문 포인트에 손님이 올 때까지 기다리세요",
         };
@@ -3049,7 +3050,7 @@ namespace HamPocha.Gameplay
                     {
                         order.Phase = 2;
                         order.Remaining = _timing.AcceptWaitSeconds;
-                        Sfx.Play(SfxCue.MenuOpen);
+                        Sales.PlayBusinessSound(SfxCue.MenuOpen);
                     }
                     else
                     {
@@ -3432,6 +3433,24 @@ namespace HamPocha.Gameplay
             }
         }
 
+        internal bool HasBackgroundWork
+        {
+            get
+            {
+                if (Stock == null)
+                    return false;
+
+                if (HasGuestsAtClose)
+                    return true;
+
+                foreach (OutdoorCook cook in Stock.State.SkewerCooks)
+                    if (cook.FinishingAtClose)
+                        return true;
+
+                return false;
+            }
+        }
+
         internal void ReleaseArrivingOrders()
         {
             if (Stock == null)
@@ -3465,7 +3484,7 @@ namespace HamPocha.Gameplay
             order.Remaining = outcome == OrderOutcome.BusinessClosed ? WalkSeconds : WalkSeconds + PoseMotion.ReactionHoldSeconds;
 
             if (outcome == OrderOutcome.Served)
-                Sfx.Play(SfxCue.Happy);
+                Sales.PlayBusinessSound(SfxCue.Happy);
 
             Sales.RecordOrderOutcome(outcome, order.Gold, order.Xp, order.Menu);
             Debug.Log($"[Gameplay] event=pocha_order result={outcome} menu={order.Menu}", this);
@@ -3607,7 +3626,7 @@ namespace HamPocha.Gameplay
             int menu = recipe == null ? (int)legacyDish : BusinessSaveData.IndoorMenuCount + skewer;
 
             Sales.RecordOrderOutcome(OrderOutcome.Served, gold, xp, menu);
-            Sfx.Play(SfxCue.Gold);
+            Sales.PlayBusinessSound(SfxCue.Gold);
             Debug.Log($"[Gameplay] event=outdoor_sale result=paid skewer={skewer} legacy={legacyDish} gold={gold} xp={xp}", this);
 
             return true;

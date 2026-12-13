@@ -1282,7 +1282,7 @@ namespace HamPocha.Gameplay
             _outdoorWait[slot] = 0;
             _outdoorCompletion[slot] = 0f;
 
-            Sfx.Play(SfxCue.Cook);
+            _sales.PlayBusinessSound(SfxCue.Cook);
         }
 
         private static void AddStaffSkewerWait(OutdoorCook cook)
@@ -1880,7 +1880,7 @@ namespace HamPocha.Gameplay
             State.SkewerDisplay[menu]++;
             MarkDisplayDish(menu);
             DisplayVersion++;
-            Sfx.Play(SfxCue.CookReady);
+            _sales.PlayBusinessSound(SfxCue.CookReady);
         }
 
         private void LogOutdoorWait(int slot, int menu, int state, string reason)
@@ -1997,11 +1997,11 @@ namespace HamPocha.Gameplay
             cook.Remaining = Recipe(cook.Menu).CookingSeconds;
             cook.Started = true;
 
-            Sfx.Play(SfxCue.Cook);
+            _sales.PlayBusinessSound(SfxCue.Cook);
             Debug.Log($"[Gameplay] event=kitchen_cooking result=started menu={cook.Menu} seconds={cook.Remaining}");
         }
 
-        private static void Advance(KitchenCook cook, float seconds, SfxCue readyCue)
+        private void Advance(KitchenCook cook, float seconds, SfxCue readyCue)
         {
             if (!cook.Started || cook.Remaining <= 0)
                 return;
@@ -2010,7 +2010,7 @@ namespace HamPocha.Gameplay
 
             if (cook.Ready)
             {
-                Sfx.Play(readyCue);
+                _sales.PlayBusinessSound(readyCue);
                 Debug.Log($"[Gameplay] event=kitchen_cooking result=ready menu={cook.Menu}");
             }
         }
